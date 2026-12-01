@@ -1,7 +1,7 @@
 import { makeAutoObservable, runInAction } from "mobx";
 import agent from "../api/agent";
 import { Tag } from "../models/tag";
-import { ScaffoldGroup, ScaffoldGroupToCreate } from "../models/scaffoldGroup";
+import { ScaffoldGroup, ScaffoldGroupDetailsUpdate, ScaffoldGroupToCreate } from "../models/scaffoldGroup";
 import { Image, ImageToCreate, ImageToUpdate } from "../models/image";
 import History from "../helpers/History";
 import { ScaffoldWithMissingThumbnail } from "../models/scaffold";
@@ -333,6 +333,18 @@ export default class ScaffoldGroupStore {
 		}
 	}
 
+	// Throws on failure so callers can surface the server's validation message.
+	updateScaffoldGroupDetails = async (scaffoldGroupId: number, details: ScaffoldGroupDetailsUpdate) => {
+		const apiResponse = await agent.ScaffoldGroups.updateDetails(scaffoldGroupId, details);
+		const scaffoldGroup = apiResponse.data;
+
+		runInAction(() => {
+			this.applyScaffoldGroupUpdates([scaffoldGroup]);
+		});
+
+		return scaffoldGroup;
+	}
+
 	applyScaffoldGroupUpdates = (updatedGroups: ScaffoldGroup[]) => {
 		const updates = new Map(updatedGroups.map(group => [group.id, group]));
 
@@ -642,22 +654,15 @@ export default class ScaffoldGroupStore {
 
 
 
+	// Both throw on failure so callers can surface the server message (e.g. last-thumbnail guard).
 	updateImage = async(scaffoldGroupId: number, image: ImageToUpdate) => {
-		try {
-			const response = await agent.ScaffoldGroups.updateImage(scaffoldGroupId, image)
-			return response.data;
-		} catch (error) {
-			console.error(error);
-		}
+		const response = await agent.ScaffoldGroups.updateImage(scaffoldGroupId, image)
+		return response.data;
 	}
 
 	deleteImage = async(scaffoldGroupId: number, imageId: number) => {
-		try {
-			const response = await agent.ScaffoldGroups.deleteImage(scaffoldGroupId, imageId)
-			return response.data;
-		} catch (error) {
-			console.error(error);
-		}
+		const response = await agent.ScaffoldGroups.deleteImage(scaffoldGroupId, imageId)
+		return response.data;
 	}
 
 	getScaffoldsWithMissingThumbnails = async(category?: number | null, scaffoldGroupId?: number | null): Promise<ScaffoldWithMissingThumbnail[]> => {

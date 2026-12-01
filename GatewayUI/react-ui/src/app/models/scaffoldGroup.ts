@@ -9,6 +9,7 @@ export interface ScaffoldGroup {
     createdAt:  string;
     isPublic: boolean;
     isSimulated: boolean;
+    uploaderId?: string | null;
     inputs: InputGroup;
     numReplicates: number;
     tags: string[];
@@ -16,6 +17,12 @@ export interface ScaffoldGroup {
     scaffoldIds: number[];
     scaffoldIdsWithDomains: number[];
     images: Image[];
+}
+
+export interface ScaffoldGroupDetailsUpdate {
+    name?: string;
+    isSimulated?: boolean;
+    tags?: string[];
 }
 
 export interface ScaffoldGroupToCreate {

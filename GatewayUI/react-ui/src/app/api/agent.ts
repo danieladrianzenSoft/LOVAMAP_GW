@@ -4,7 +4,7 @@ import { store } from "../stores/store";
 import { User, UserChangePassword, UserConfirmEmail, UserLogin, UserRegister, UserResetPassword } from "../models/user";
 import { ApiResponse } from "../models/apiResponse";
 import { Tag } from "../models/tag";
-import { ScaffoldGroup, ScaffoldGroupMatch, ScaffoldGroupToCreate } from "../models/scaffoldGroup";
+import { ScaffoldGroup, ScaffoldGroupDetailsUpdate, ScaffoldGroupMatch, ScaffoldGroupToCreate } from "../models/scaffoldGroup";
 import { DescriptorType, DescriptorTypeToUpdate } from "../models/descriptorType";
 import { Image, ImageCategory, ImageToCreate, ImageToUpdate } from "../models/image";
 import environment from "../environments/environment"
@@ -126,6 +126,8 @@ const ScaffoldGroups = {
         requests.put<ApiResponse<ScaffoldGroup[]>>(`/scaffoldgroups/scaffolds/${scaffoldId}/group`, { targetScaffoldGroupId }),
     updateVisibility: (scaffoldGroupId: number, isPublic: boolean) =>
         requests.put<ApiResponse<ScaffoldGroup>>(`/scaffoldgroups/${scaffoldGroupId}/visibility`, { isPublic }),
+    updateDetails: (scaffoldGroupId: number, details: ScaffoldGroupDetailsUpdate) =>
+        requests.put<ApiResponse<ScaffoldGroup>>(`/scaffoldgroups/${scaffoldGroupId}/details`, details),
     deleteScaffold: (scaffoldId: number) =>
         requests.del<ApiResponse<ScaffoldGroup>>(`/scaffoldgroups/scaffolds/${scaffoldId}`),
     uploadScaffoldGroupBatch: (scaffoldGroups: ScaffoldGroupToCreate[]) => requests.post<ApiResponse<ScaffoldGroup[]>>('/scaffoldgroups/createBatch', scaffoldGroups),

@@ -8,7 +8,7 @@ import { FaPlus, FaTimes } from 'react-icons/fa';
 import LoadingSpinner from '../../app/common/loading-spinner/loading-spinner';
 import { Image, ImageToCreate, ImageToUpdate } from '../../app/models/image';
 import { Publication } from '../../app/models/publication';
-import { ScaffoldGroup, ScaffoldGroupToCreate } from '../../app/models/scaffoldGroup';
+import { ScaffoldGroup, ScaffoldGroupDetailsUpdate, ScaffoldGroupToCreate } from '../../app/models/scaffoldGroup';
 import { useDescriptorTypes } from '../../app/common/hooks/useDescriptorTypes';
 import { processExcelFile } from '../../app/common/excel-processor/excel-processor';
 import ScaffoldGroupLibrary from './scaffold-group-library';
@@ -161,9 +161,9 @@ const ScaffoldGroupUploads: React.FC = () => {
                 await getUploadedScaffoldGroups(); // Refresh the scaffold group data
                 return updatedScaffoldGroup;
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error(error);
-            toast.error('Failed to update image.');
+            toast.error(error?.message || 'Failed to update image.');
         }
         return null;
     };
@@ -175,9 +175,9 @@ const ScaffoldGroupUploads: React.FC = () => {
                 await getUploadedScaffoldGroups();
                 return result;
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error(error);
-            toast.error('Failed to delete image.');
+            toast.error(error?.message || 'Failed to delete image.');
         }
         return null;
     };
@@ -208,6 +208,22 @@ const ScaffoldGroupUploads: React.FC = () => {
         }
         toast.error('Failed to update scaffold group visibility.');
         return null;
+    };
+
+    const currentUserId = userStore.user?.id;
+    const canEditGroupDetails = (group: ScaffoldGroup) =>
+        isAdmin || (!!currentUserId && group.uploaderId === currentUserId);
+
+    const handleUpdateDetails = async (group: ScaffoldGroup, details: ScaffoldGroupDetailsUpdate) => {
+        try {
+            const result = await scaffoldGroupStore.updateScaffoldGroupDetails(group.id, details);
+            toast.success('Scaffold group updated');
+            return result;
+        } catch (error: any) {
+            console.error(error);
+            toast.error(error?.message || 'Failed to update scaffold group.');
+            return null;
+        }
     };
 
     const handleUploadError = (group: any) => {
@@ -297,6 +313,8 @@ const ScaffoldGroupUploads: React.FC = () => {
                     onDeleteImage={handleImageDelete}
                     onMoveScaffold={handleMoveScaffold}
                     onUpdateVisibility={handleVisibilityChange}
+                    canEditGroupDetails={canEditGroupDetails}
+                    onUpdateGroupDetails={handleUpdateDetails}
                 />
             )}
         </div>

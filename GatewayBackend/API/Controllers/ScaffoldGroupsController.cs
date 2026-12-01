@@ -143,7 +143,7 @@ public class ScaffoldGroupsController : ControllerBase
 			if (!succeeded)
 			{
 				if (errorMessage == "Unauthorized")
-					return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+					return StatusCode(403, new ApiResponse<string>(403, "Only administrators can change scaffold group visibility"));
 
 				if (errorMessage == "ScaffoldGroupNotFound")
 					return NotFound(new ApiResponse<string>(404, "Scaffold group not found"));
@@ -157,6 +157,43 @@ public class ScaffoldGroupsController : ControllerBase
 		{
 			_logger.LogError(ex, "Failed to update scaffold group visibility {ScaffoldGroupId}", scaffoldGroupId);
 			return StatusCode(500, new ApiResponse<string>(500, "An error occurred while updating scaffold group visibility"));
+		}
+	}
+
+	[HttpPut("{scaffoldGroupId}/details")]
+	public async Task<IActionResult> UpdateDetails(int scaffoldGroupId, [FromBody] ScaffoldGroupDetailsUpdateDto details)
+	{
+		try
+		{
+			var currentUserId = _userService.GetCurrentUserId();
+
+			if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+			if (details == null)
+				return BadRequest(new ApiResponse<string>(400, "Details payload is required"));
+
+			var (succeeded, errorMessage, scaffoldGroup) =
+				await _scaffoldGroupService.UpdateScaffoldGroupDetails(scaffoldGroupId, details, currentUserId);
+
+			if (!succeeded)
+			{
+				if (errorMessage == "Unauthorized")
+					return StatusCode(403, new ApiResponse<string>(403, "Only the uploader or an administrator can edit this scaffold group"));
+
+				if (errorMessage == "PublicRenameForbidden")
+					return StatusCode(403, new ApiResponse<string>(403, "Public scaffold groups can only be renamed by an administrator"));
+
+				if (errorMessage == "ScaffoldGroupNotFound")
+					return NotFound(new ApiResponse<string>(404, "Scaffold group not found"));
+
+				return BadRequest(new ApiResponse<string>(400, errorMessage));
+			}
+
+			return Ok(new ApiResponse<ScaffoldGroupSummaryDto>(200, "Scaffold group updated", scaffoldGroup));
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Failed to update scaffold group details {ScaffoldGroupId}", scaffoldGroupId);
+			return StatusCode(500, new ApiResponse<string>(500, "An error occurred while updating the scaffold group"));
 		}
 	}
 
@@ -628,7 +665,14 @@ public class ScaffoldGroupsController : ControllerBase
 
 			var (succeeded, errorMessage, scaffoldGroup) = await _scaffoldGroupService.UpdateScaffoldGroupImage(currentUserId, scaffoldGroupId, imageToUpdate);
 
-			if (!succeeded && errorMessage == "Unauthorized") return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+			if (!succeeded && errorMessage == "Unauthorized")
+				return StatusCode(403, new ApiResponse<string>(403, "Only administrators can manage scaffold group images"));
+
+			if (!succeeded && errorMessage == "LastThumbnail")
+				return BadRequest(new ApiResponse<string>(400, "This is the only thumbnail for its category. Star a different image to replace it instead."));
+
+			if (!succeeded && errorMessage == "InvalidCategory")
+				return BadRequest(new ApiResponse<string>(400, "Invalid image category"));
 
 			if (!succeeded) return NotFound(new ApiResponse<string>(404, errorMessage));
 
@@ -649,9 +693,14 @@ public class ScaffoldGroupsController : ControllerBase
 			var currentUserId = _userService.GetCurrentUserId();
 			if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
 
-			var (succeeded, errorMessage) = await _imageService.DeleteImage(imageId, currentUserId);
+			// Manual image management is admin-only. (Job pipelines / admin batch tools use other paths.)
+			if (!await _userService.IsAdmin(currentUserId))
+				return StatusCode(403, new ApiResponse<string>(403, "Only administrators can manage scaffold group images"));
 
-			if (!succeeded && errorMessage == "Unauthorized") return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+			var (succeeded, errorMessage) = await _imageService.DeleteImage(imageId, scaffoldGroupId);
+
+			if (!succeeded && errorMessage == "LastThumbnail")
+				return BadRequest(new ApiResponse<string>(400, "This is the only image in its category and is the thumbnail. Upload a replacement first."));
 
 			if (!succeeded && errorMessage == "Not_Found") return NotFound(new ApiResponse<string>(404, "The image was not found"));
 			if (!succeeded) return BadRequest(new ApiResponse<string>(400, "Unknown error"));

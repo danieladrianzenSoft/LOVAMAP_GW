@@ -91,13 +91,22 @@ namespace Services.Services
 			}
 		}
 
-		public async Task<(bool Succeeded, string ErrorMessage)> DeleteImage(int imageId, string userId)
+		// Caller is responsible for authorization (admin-only at the controller).
+		// Never leaves a category without a thumbnail: if the image being deleted is the starred
+		// one, another image in the same group + category is promoted; if none exists, it refuses.
+		public async Task<(bool Succeeded, string ErrorMessage)> DeleteImage(int imageId, int scaffoldGroupId)
 		{
 			try
 			{
 				var image = await _imageRepository.Get(imageId);
-				if (image == null) return (false, "Not_Found");
-				if (image.UploaderId != userId) return (false, "Unauthorized");
+				if (image == null || image.ScaffoldGroupId != scaffoldGroupId) return (false, "Not_Found");
+
+				if (image.IsThumbnail)
+				{
+					var replacement = await FindReplacementThumbnail(image);
+					if (replacement == null) return (false, "LastThumbnail");
+					replacement.IsThumbnail = true;
+				}
 
 				var (succeeded, errorMessage) = await DeleteImageInternal(image);
 				if (!succeeded) return (false, errorMessage);
@@ -152,6 +161,19 @@ namespace Services.Services
 			}
 
 			return (true, result);
+		}
+
+		// Another image in the same group + category that could take over as thumbnail.
+		// Prefers one from the same scaffold, then the most recently added.
+		public async Task<Image?> FindReplacementThumbnail(Image image)
+		{
+			return await _context.Images
+				.Where(i => i.ScaffoldGroupId == image.ScaffoldGroupId
+					&& i.Category == image.Category
+					&& i.Id != image.Id)
+				.OrderByDescending(i => i.ScaffoldId == image.ScaffoldId)
+				.ThenByDescending(i => i.Id)
+				.FirstOrDefaultAsync();
 		}
 
 		private async Task<(bool Succeeded, string ErrorMessage)> DeleteImageInternal(Image image)

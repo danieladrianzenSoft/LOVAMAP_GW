@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FaChevronRight, FaDownload, FaExchangeAlt, FaExternalLinkAlt, FaFolder, FaGlobeAmericas, FaImage, FaLock, FaRegStar, FaSearch, FaSpinner, FaStar, FaTimes, FaTrash } from 'react-icons/fa';
+import { FaChevronRight, FaDownload, FaExchangeAlt, FaExternalLinkAlt, FaFolder, FaGlobeAmericas, FaImage, FaLock, FaPen, FaRegStar, FaSearch, FaSpinner, FaStar, FaTimes, FaTrash } from 'react-icons/fa';
 import UploadFile from '../../app/common/upload-file/upload-file';
 import { Image, ImageCategory, ImageToUpdate } from '../../app/models/image';
 import { Publication } from '../../app/models/publication';
-import { ScaffoldGroup } from '../../app/models/scaffoldGroup';
+import { ScaffoldGroup, ScaffoldGroupDetailsUpdate } from '../../app/models/scaffoldGroup';
 import { ParticlePropertyGroup } from '../../app/models/particlePropertyGroup';
 import { getStiffnessLabel } from '../../constants/particle-stiffnesses';
 
@@ -45,6 +45,8 @@ interface ScaffoldGroupLibraryProps {
 	isGroupDownloadLoading?: boolean;
 	onDownloadGroup?: (group: ScaffoldGroup) => Promise<void> | void;
 	headerAction?: React.ReactNode;
+	canEditGroupDetails?: (group: ScaffoldGroup) => boolean;
+	onUpdateGroupDetails?: (group: ScaffoldGroup, details: ScaffoldGroupDetailsUpdate) => Promise<ScaffoldGroup | null>;
 }
 
 const defaultFolders: Array<{ key: LibraryFolder; label: string; filter: (group: ScaffoldGroup, isPublished: boolean) => boolean }> = [
@@ -82,6 +84,8 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 	isGroupDownloadLoading = false,
 	onDownloadGroup,
 	headerAction,
+	canEditGroupDetails,
+	onUpdateGroupDetails,
 }) => {
 	const folders = customFolders ?? defaultFolders;
 	const [activeFolder, setActiveFolder] = useState<LibraryFolder>(folders[0]?.key ?? 'all');
@@ -99,6 +103,7 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 	const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
 	const [moveSearchQuery, setMoveSearchQuery] = useState('');
 	const [checkedGroupIds, setCheckedGroupIds] = useState<Set<number>>(new Set());
+	const [isEditingDetails, setIsEditingDetails] = useState(false);
 	const libraryShellRef = useRef<HTMLDivElement>(null);
 	const detailsRef = useRef<HTMLElement>(null);
 	const listScrollRef = useRef<HTMLDivElement>(null);
@@ -132,6 +137,7 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 		setShowImageUpload(false);
 		setConfirmDelete(false);
 		setPendingVisibility(null);
+		setIsEditingDetails(false);
 	}, [selection]);
 
 	useEffect(() => {
@@ -371,6 +377,28 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 		const updatedGroup = await onUpdateVisibility(selectedGroup, isPublic);
 		setIsMutating(false);
 		if (updatedGroup) setPendingVisibility(null);
+	};
+
+	const canEditSelectedGroup = Boolean(
+		selectedGroup && onUpdateGroupDetails && (canEditGroupDetails ? canEditGroupDetails(selectedGroup) : isAdmin)
+	);
+	const showDetailsEditor = isEditingDetails && canEditSelectedGroup && !selectedScaffoldId;
+
+	const tagSuggestions = useMemo(() => {
+		const all = new Set<string>();
+		for (const group of scaffoldGroups) {
+			for (const tag of group.tags ?? []) all.add(tag);
+		}
+		return Array.from(all).sort((a, b) => a.localeCompare(b));
+	}, [scaffoldGroups]);
+
+	const handleDetailsSave = async (details: ScaffoldGroupDetailsUpdate) => {
+		if (!selectedGroup || !onUpdateGroupDetails || isMutating) return;
+
+		setIsMutating(true);
+		const updatedGroup = await onUpdateGroupDetails(selectedGroup, details);
+		setIsMutating(false);
+		if (updatedGroup) setIsEditingDetails(false);
 	};
 
 	const pendingMoveSourceGroup = pendingMove
@@ -761,6 +789,18 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 										</h2>
 									</div>
 									<div className="flex items-center gap-2 shrink-0">
+										{canEditSelectedGroup && !selectedScaffoldId && !isEditingDetails && (
+											<button
+												type="button"
+												onClick={() => setIsEditingDetails(true)}
+												disabled={isMutating}
+												className="w-8 h-8 inline-flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-800"
+												title="Edit name, source and tags"
+												aria-label="Edit scaffold group details"
+											>
+												<FaPen size={11} />
+											</button>
+										)}
 										{showVisibility && (
 											<VisibilityControl
 												isPublic={selectedGroup.isPublic}
@@ -792,11 +832,28 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 									/>
 								)}
 
+								{showDetailsEditor ? (
+									<GroupDetailsEditor
+										key={selectedGroup.id}
+										group={selectedGroup}
+										canRename={isAdmin || !selectedGroup.isPublic}
+										tagSuggestions={tagSuggestions}
+										isMutating={isMutating}
+										onCancel={() => setIsEditingDetails(false)}
+										onSave={handleDetailsSave}
+									/>
+								) : (
+								<>
 								<div className="grid grid-cols-2 gap-3 text-sm">
 									<Stat label="Group ID" value={selectedGroup.id.toString()} />
 									<Stat label="Scaffolds" value={(selectedGroup.scaffoldIds?.length ?? 0).toString()} />
 									<Stat label="Domains" value={(selectedGroup.scaffoldIdsWithDomains?.length ?? 0).toString()} />
 									<Stat label="Source" value={selectedGroup.isSimulated ? 'Simulated' : 'Experimental'} />
+								</div>
+
+								<div>
+									<div className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">Tags</div>
+									<GroupTags tags={selectedGroup.tags ?? []} />
 								</div>
 
 								<div>
@@ -880,30 +937,55 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 
 								{inspectorImages.length > 0 ? (
 									<div className="grid grid-cols-2 gap-2">
-										{inspectorImages.map(image => (
+										{inspectorImages.map(image => {
+											// A starred image can only lose its star by starring another image in the same
+											// category; it can only be deleted / recategorized if another image can take over.
+											const hasSameCategorySibling = (selectedGroup.images ?? []).some(other =>
+												other.id !== image.id && getImageCategoryKey(other.category) === getImageCategoryKey(image.category));
+											const isLockedThumbnail = image.isThumbnail && !hasSameCategorySibling;
+											return (
 											<div key={image.id} className="relative border border-gray-200 rounded-md overflow-hidden bg-gray-50">
 												<img src={image.url} alt={`${image.id}`} className="w-full h-24 object-cover" />
+												<button
+													type="button"
+													onClick={() => downloadImage(image)}
+													className={`absolute top-1 ${canManageImages ? 'right-7' : 'right-1'} bg-white rounded-full p-1 text-gray-500 hover:text-link-100`}
+													title="Download image"
+													aria-label={`Download image ${image.id}`}
+												>
+													<FaDownload size={10} />
+												</button>
 												{canManageImages && (
 													<>
 														<button
 															type="button"
 															onClick={() => handleImageDelete(image.id)}
-															className="absolute top-1 left-1 bg-white rounded-full p-1 text-gray-500 hover:text-red-600"
-															title="Delete image"
+															disabled={isMutating || isLockedThumbnail}
+															className="absolute top-1 left-1 bg-white rounded-full p-1 text-gray-500 hover:text-red-600 disabled:opacity-40 disabled:hover:text-gray-500 disabled:cursor-not-allowed"
+															title={isLockedThumbnail
+																? 'This is the only image in its category and is the thumbnail. Upload a replacement first.'
+																: image.isThumbnail
+																	? 'Delete image (another image in this category will become the thumbnail)'
+																	: 'Delete image'}
 														>
 															<FaTrash size={10} />
 														</button>
 														<button
 															type="button"
-															onClick={() => handleImageUpdate(image, { isThumbnail: !image.isThumbnail })}
-															className="absolute top-1 right-1 bg-white rounded-full p-1 text-yellow-500"
-															title={image.isThumbnail ? 'Unset thumbnail' : 'Set thumbnail'}
+															onClick={() => { if (!image.isThumbnail) handleImageUpdate(image, { isThumbnail: true }); }}
+															disabled={isMutating || image.isThumbnail}
+															className="absolute top-1 right-1 bg-white rounded-full p-1 text-yellow-500 disabled:cursor-default"
+															title={image.isThumbnail
+																? 'Current thumbnail. Star a different image in this category to replace it.'
+																: 'Set as thumbnail'}
 														>
 															{image.isThumbnail ? <FaStar size={11} /> : <FaRegStar size={11} />}
 														</button>
 														<select
-															className="absolute bottom-1 left-1 right-1 bg-white/90 text-xs px-1 py-1 rounded"
+															className="absolute bottom-1 left-1 right-1 bg-white/90 text-xs px-1 py-1 rounded disabled:cursor-not-allowed disabled:opacity-70"
 															value={image.category}
+															disabled={isMutating || isLockedThumbnail}
+															title={isLockedThumbnail ? 'This is the only thumbnail for its category, so its category cannot be changed.' : undefined}
 															onChange={event => handleImageUpdate(image, { category: event.target.value })}
 														>
 															{Object.keys(ImageCategory)
@@ -915,7 +997,8 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 													</>
 												)}
 											</div>
-										))}
+											);
+										})}
 									</div>
 								) : (
 									<div className="flex items-center gap-2 text-sm text-gray-400">
@@ -924,8 +1007,11 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 									</div>
 								)}
 							</div>
+								</>
+								)}
 						</div>
 
+						{!showDetailsEditor && (
 						<div className="mt-auto p-4 border-t border-gray-100">
 							{confirmDelete ? (
 								<div className="space-y-3">
@@ -973,6 +1059,7 @@ const ScaffoldGroupLibrary: React.FC<ScaffoldGroupLibraryProps> = ({
 								</div>
 							)}
 						</div>
+						)}
 						</div>
 					</aside>
 				</>
@@ -1306,6 +1393,203 @@ const GroupTags: React.FC<{ tags: string[] }> = ({ tags }) => {
 			)}
 		</div>
 	);
+};
+
+const GroupDetailsEditor: React.FC<{
+	group: ScaffoldGroup;
+	canRename: boolean;
+	tagSuggestions: string[];
+	isMutating: boolean;
+	onCancel: () => void;
+	onSave: (details: ScaffoldGroupDetailsUpdate) => void;
+}> = ({ group, canRename, tagSuggestions, isMutating, onCancel, onSave }) => {
+	const [name, setName] = useState(group.name ?? '');
+	const [isSimulated, setIsSimulated] = useState(group.isSimulated);
+	const [tags, setTags] = useState<string[]>(group.tags ?? []);
+	const [tagInput, setTagInput] = useState('');
+	const datalistId = `tag-suggestions-${group.id}`;
+
+	const addTag = (raw: string) => {
+		const value = raw.trim();
+		if (!value) return;
+		setTags(current => current.some(t => t.toLowerCase() === value.toLowerCase()) ? current : [...current, value]);
+		setTagInput('');
+	};
+
+	const removeTag = (tag: string) => setTags(current => current.filter(t => t !== tag));
+
+	const trimmedName = name.trim();
+	const originalTags = group.tags ?? [];
+	const tagsChanged = tags.length !== originalTags.length
+		|| tags.some(tag => !originalTags.some(t => t.toLowerCase() === tag.toLowerCase()));
+	const nameChanged = canRename && trimmedName !== (group.name ?? '').trim();
+	const simulatedChanged = isSimulated !== group.isSimulated;
+	const hasChanges = nameChanged || simulatedChanged || tagsChanged || tagInput.trim().length > 0;
+
+	const handleSave = () => {
+		if (!trimmedName || isMutating) return;
+		// Commit any tag still sitting in the input box.
+		const pending = tagInput.trim();
+		const finalTags = pending && !tags.some(t => t.toLowerCase() === pending.toLowerCase())
+			? [...tags, pending]
+			: tags;
+		const finalTagsChanged = tagsChanged || finalTags.length !== tags.length;
+
+		const details: ScaffoldGroupDetailsUpdate = {};
+		if (nameChanged) details.name = trimmedName;
+		if (simulatedChanged) details.isSimulated = isSimulated;
+		if (finalTagsChanged) details.tags = finalTags;
+		if (Object.keys(details).length === 0) {
+			onCancel();
+			return;
+		}
+		onSave(details);
+	};
+
+	return (
+		<div className="rounded-lg border border-gray-200 bg-gray-50 p-3 space-y-4">
+			<div>
+				<label className="block text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1" htmlFor={`group-name-${group.id}`}>
+					Name
+				</label>
+				<input
+					id={`group-name-${group.id}`}
+					type="text"
+					value={name}
+					maxLength={300}
+					readOnly={!canRename}
+					onChange={event => setName(event.target.value)}
+					className={`w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-link-100 focus:outline-none ${
+						canRename ? 'bg-white text-gray-800' : 'bg-gray-100 text-gray-500 cursor-not-allowed'
+					}`}
+				/>
+				{!canRename && (
+					<div className="mt-1 text-[11px] text-gray-400">
+						Public scaffold groups can only be renamed by an administrator.
+					</div>
+				)}
+				{canRename && !trimmedName && <div className="mt-1 text-xs text-red-600">Name is required.</div>}
+			</div>
+
+			<div>
+				<div className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">Source</div>
+				<div className="inline-flex rounded-md border border-gray-200 bg-white p-0.5">
+					{[{ value: true, label: 'Simulated' }, { value: false, label: 'Experimental' }].map(option => (
+						<button
+							key={option.label}
+							type="button"
+							onClick={() => setIsSimulated(option.value)}
+							className={`rounded px-2 py-1 text-xs transition ${
+								isSimulated === option.value ? 'bg-gray-100 text-gray-900 shadow-sm font-medium' : 'text-gray-500 hover:text-gray-800'
+							}`}
+						>
+							{option.label}
+						</button>
+					))}
+				</div>
+			</div>
+
+			<div>
+				<div className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">Tags</div>
+				<div className="flex flex-wrap gap-1.5 mb-2">
+					{tags.length === 0 && <span className="text-sm text-gray-400">No tags</span>}
+					{tags.map(tag => (
+						<span key={tag} className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 text-xs text-gray-600 ring-1 ring-gray-200">
+							{getStiffnessLabel(tag)}
+							<button
+								type="button"
+								onClick={() => removeTag(tag)}
+								className="text-gray-400 hover:text-red-600"
+								aria-label={`Remove tag ${tag}`}
+							>
+								<FaTimes size={9} />
+							</button>
+						</span>
+					))}
+				</div>
+				<input
+					type="text"
+					value={tagInput}
+					list={datalistId}
+					maxLength={100}
+					placeholder="Add a tag and press Enter"
+					onChange={event => setTagInput(event.target.value)}
+					onKeyDown={event => {
+						if (event.key === 'Enter' || event.key === ',') {
+							event.preventDefault();
+							addTag(tagInput);
+						} else if (event.key === 'Backspace' && !tagInput && tags.length > 0) {
+							removeTag(tags[tags.length - 1]);
+						}
+					}}
+					className="w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-800 focus:border-link-100 focus:outline-none"
+				/>
+				<datalist id={datalistId}>
+					{tagSuggestions
+						.filter(s => !tags.some(t => t.toLowerCase() === s.toLowerCase()))
+						.map(s => <option key={s} value={s} />)}
+				</datalist>
+				<div className="mt-1 text-[11px] text-gray-400">New custom tags are only visible to you.</div>
+			</div>
+
+			<div className="flex gap-2">
+				<button type="button" onClick={onCancel} disabled={isMutating} className="button-outline flex-1">
+					Cancel
+				</button>
+				<button
+					type="button"
+					onClick={handleSave}
+					disabled={isMutating || !trimmedName || !hasChanges}
+					className="button-base flex-1 text-white bg-gray-700 hover:bg-gray-800 disabled:opacity-50"
+				>
+					{isMutating ? 'Saving…' : 'Save'}
+				</button>
+			</div>
+		</div>
+	);
+};
+
+const getImageDownloadBaseName = (image: Image) => {
+	const parts = [`scaffold-group-${image.scaffoldGroupId}`];
+	if (image.scaffoldId) parts.push(`scaffold-${image.scaffoldId}`);
+	if (image.category) parts.push(String(image.category).toLowerCase());
+	parts.push(`image-${image.id}`);
+	return parts.join('_').replace(/[^a-zA-Z0-9_-]/g, '-');
+};
+
+const downloadImage = async (image: Image) => {
+	const baseName = getImageDownloadBaseName(image);
+
+	// Cloudinary: fl_attachment makes the CDN send Content-Disposition: attachment,
+	// so the browser downloads it directly (no CORS fetch needed).
+	if (image.url.includes('res.cloudinary.com') && image.url.includes('/upload/')) {
+		const link = document.createElement('a');
+		link.href = image.url.replace('/upload/', `/upload/fl_attachment:${baseName}/`);
+		link.rel = 'noopener';
+		document.body.appendChild(link);
+		link.click();
+		link.remove();
+		return;
+	}
+
+	// Other hosts: fetch as a blob so the `download` attribute works cross-origin.
+	try {
+		const response = await fetch(image.url);
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		const blob = await response.blob();
+		const extension = image.url.split('?')[0].split('.').pop()?.toLowerCase() ?? 'png';
+		const objectUrl = URL.createObjectURL(blob);
+		const link = document.createElement('a');
+		link.href = objectUrl;
+		link.download = `${baseName}.${extension.length <= 5 ? extension : 'png'}`;
+		document.body.appendChild(link);
+		link.click();
+		link.remove();
+		setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+	} catch (error) {
+		console.error('Image download failed, opening in a new tab instead', error);
+		window.open(image.url, '_blank', 'noopener,noreferrer');
+	}
 };
 
 const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (

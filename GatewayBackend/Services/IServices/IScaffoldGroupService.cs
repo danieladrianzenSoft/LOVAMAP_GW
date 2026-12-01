@@ -15,6 +15,7 @@ namespace Services.IServices
 		Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupSummaryDto? UpdatedScaffoldGroup)> AppendScaffoldsToGroup(int scaffoldGroupId, ScaffoldGroupToCreateDto scaffoldsToAppend, string userId);
 		Task<(bool Succeeded, string ErrorMessage, IEnumerable<ScaffoldGroupSummaryDto>? UpdatedScaffoldGroups)> MoveScaffoldToGroup(int scaffoldId, int targetScaffoldGroupId, string userId);
 		Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupSummaryDto? UpdatedScaffoldGroup)> UpdateScaffoldGroupVisibility(int scaffoldGroupId, bool isPublic, string userId);
+		Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupSummaryDto? UpdatedScaffoldGroup)> UpdateScaffoldGroupDetails(int scaffoldGroupId, ScaffoldGroupDetailsUpdateDto details, string userId);
 		Task<(bool Succeeded, string ErrorMessage, IEnumerable<ScaffoldGroupBaseDto>? CreatedScaffoldGroups)> CreateScaffoldGroupsFromJsonStream(
             Stream jsonStream,
             string userId,
