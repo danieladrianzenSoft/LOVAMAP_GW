@@ -7,6 +7,7 @@ import { PCFSoftShadowMap} from "three";
 import * as THREE from "three";
 import Model from "./model";
 import { CANVAS_CAMERA_PROPS, CAMERA_DISTANCE_FACTOR, applyCameraFraming } from "./camera-config";
+import { AxesBounds, AxesLayer, AxesSettings, CaptureRegistrar, DEFAULT_AXES_SETTINGS } from "./axes-overlay";
 
 // Error boundary to catch R3F reconciliation errors (e.g. Canvas root not ready)
 class CanvasErrorBoundary extends React.Component<
@@ -81,11 +82,15 @@ interface CanvasViewerProps {
   onCanvasCreated?: (canvas: HTMLCanvasElement) => void;
   zUp?: boolean;
   onToggleZUp?: () => void;
+  axesSettings?: AxesSettings;
+  onAxesSettingsChange?: (settings: AxesSettings) => void;
 }
 
 export interface CanvasViewerHandle {
   resetCamera: () => { position: THREE.Vector3; target: THREE.Vector3 } | null;
   restoreCamera: (position: THREE.Vector3, target: THREE.Vector3) => void;
+  /** Renders at `multiplier` × screen resolution with the axes overlay composited in. */
+  captureImage: (multiplier?: number) => Promise<Blob | null>;
 }
 
 // JX: camera-following directional light for MATLAB-like lighting
@@ -203,6 +208,53 @@ const AxesIndicator: React.FC<AxesIndicatorProps> = ({ controlsRef }) => {
   );
 };
 
+// Publication axes controls (shown in the expanded camera options panel)
+const AxesOptions: React.FC<{ settings: AxesSettings; onChange: (s: AxesSettings) => void }> = ({ settings, onChange }) => {
+  const set = (patch: Partial<AxesSettings>) => onChange({ ...settings, ...patch });
+  return (
+    <div className="mt-3 pt-2 border-t border-gray-300 space-y-2">
+      <label className="flex gap-1.5 items-center cursor-pointer">
+        <input type="checkbox" checked={settings.show} onChange={e => set({ show: e.target.checked })} />
+        <span className="font-semibold">Show axes</span>
+      </label>
+      {settings.show && (
+        <>
+          <label className="flex gap-1.5 items-center cursor-pointer">
+            <input type="checkbox" checked={settings.showBox} onChange={e => set({ showBox: e.target.checked })} />
+            <span>Box outline</span>
+          </label>
+          <div className="flex gap-1.5 items-center">
+            <span className="w-16">Font</span>
+            <input
+              type="number" min={8} max={48} value={settings.fontSize}
+              onChange={e => { const n = parseFloat(e.target.value); if (n > 0) set({ fontSize: n }); }}
+              className="w-14 bg-transparent border-b border-gray-300 text-center outline-none"
+            />
+            <span>px</span>
+          </div>
+          <div className="flex gap-1.5 items-center">
+            <span className="w-16">Unit</span>
+            <input
+              type="text" value={settings.unitLabel}
+              onChange={e => set({ unitLabel: e.target.value })}
+              className="w-14 bg-transparent border-b border-gray-300 text-center outline-none"
+            />
+          </div>
+          <div className="flex gap-1.5 items-center" title="Display units per mesh unit (mesh coordinates are normally already in µm)">
+            <span className="w-16">Scale</span>
+            <input
+              type="number" step="any" value={settings.unitScale}
+              onChange={e => { const n = parseFloat(e.target.value); if (n > 0) set({ unitScale: n }); }}
+              className="w-14 bg-transparent border-b border-gray-300 text-center outline-none"
+            />
+            <span>×</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
 // 4/27 JacklynX changed - camera position overlay: SVG axes + coordinate inputs
 interface CameraControlPanelProps {
   controlsRef: React.RefObject<any>;
@@ -211,9 +263,11 @@ interface CameraControlPanelProps {
   initialDistance: number;
   zUp: boolean;
   onToggleZUp: () => void;
+  axesSettings: AxesSettings;
+  onAxesSettingsChange?: (settings: AxesSettings) => void;
 }
 
-const CameraControlPanel: React.FC<CameraControlPanelProps> = ({ controlsRef, livePos, liveZoom, initialDistance, zUp, onToggleZUp }) => {
+const CameraControlPanel: React.FC<CameraControlPanelProps> = ({ controlsRef, livePos, liveZoom, initialDistance, zUp, onToggleZUp, axesSettings, onAxesSettingsChange }) => {
   const [editingAxis, setEditingAxis] = useState<'x' | 'y' | 'z' | 'zoom' | null>(null);
   const [editValue, setEditValue] = useState('');
   const editingRef = useRef(false);
@@ -367,6 +421,9 @@ const CameraControlPanel: React.FC<CameraControlPanelProps> = ({ controlsRef, li
               {zUp ? 'Z' : 'Y'}
             </button>
           </div>
+          {onAxesSettingsChange && (
+            <AxesOptions settings={axesSettings} onChange={onAxesSettingsChange} />
+          )}
         </div>
       )}
 
@@ -383,7 +440,7 @@ const CameraControlPanel: React.FC<CameraControlPanelProps> = ({ controlsRef, li
   );
 };
 
-const CanvasViewer = forwardRef<CanvasViewerHandle, CanvasViewerProps>(({ meshes, onSliceBoundsComputed, onCanvasCreated, zUp = false, onToggleZUp }, ref) => {
+const CanvasViewer = forwardRef<CanvasViewerHandle, CanvasViewerProps>(({ meshes, onSliceBoundsComputed, onCanvasCreated, zUp = false, onToggleZUp, axesSettings = DEFAULT_AXES_SETTINGS, onAxesSettingsChange }, ref) => {
   const [combinedCenter, ] = useState<THREE.Vector3 | null>(null);
   const [, setParticleCenters] = useState<THREE.Vector3[]>([]);
   const [particleBounds, setParticleBounds] = useState<{ min: THREE.Vector3; max: THREE.Vector3 } | null>(null);
@@ -396,6 +453,12 @@ const CanvasViewer = forwardRef<CanvasViewerHandle, CanvasViewerProps>(({ meshes
   const [liveZoom, setLiveZoom] = useState(100);
   const initialFramingRef = useRef<{ center: THREE.Vector3; size: number } | null>(null);
   const [initialDistance, setInitialDistance] = useState(0);
+  const [sceneBounds, setSceneBounds] = useState<AxesBounds | null>(null);
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  const captureFnRef = useRef<((multiplier: number) => Promise<Blob | null>) | null>(null);
+  const registerCapture = useCallback((fn: (multiplier: number) => Promise<Blob | null>) => {
+    captureFnRef.current = fn;
+  }, []);
 
   useEffect(() => {
     if (!particleBounds || !onSliceBoundsComputed) return;
@@ -404,6 +467,16 @@ const CanvasViewer = forwardRef<CanvasViewerHandle, CanvasViewerProps>(({ meshes
 
   const handleModelLoad = useCallback((scene: THREE.Object3D, center: THREE.Vector3, size: number, category: number, bounds: { min: THREE.Vector3; max: THREE.Vector3 }) => {
     if (!controlsRef.current) return;
+    if (bounds) {
+      // Union of every loaded mesh's bounds drives the publication axes box.
+      setSceneBounds(prev => {
+        const min = bounds.min.clone();
+        const max = bounds.max.clone();
+        if (prev) { min.min(prev.min); max.max(prev.max); }
+        if (prev && prev.min.equals(min) && prev.max.equals(max)) return prev;
+        return { min, max };
+      });
+    }
     if (category === 0 && bounds) {
       setParticleCenters([center]);
       setParticleBounds(bounds);
@@ -441,6 +514,10 @@ const CanvasViewer = forwardRef<CanvasViewerHandle, CanvasViewerProps>(({ meshes
       camera.updateProjectionMatrix();
       controlsRef.current.target.copy(target);
       controlsRef.current.update();
+    },
+    captureImage: async (multiplier = 1) => {
+      if (!captureFnRef.current) return null;
+      return captureFnRef.current(multiplier);
     },
   }), []);
 
@@ -535,10 +612,18 @@ const CanvasViewer = forwardRef<CanvasViewerHandle, CanvasViewerProps>(({ meshes
           </Bounds>
         </Suspense>
         <OrbitControls ref={controlsRef} enableDamping dampingFactor={0.1}/>
+        <AxesLayer bounds={sceneBounds} settings={axesSettings} zUp={zUp} overlayRef={overlayRef} />
+        <CaptureRegistrar register={registerCapture} bounds={sceneBounds} settings={axesSettings} zUp={zUp} />
       </Canvas>
+      {/* 2D overlay for axis lines, ticks and labels (composited into screenshots) */}
+      <canvas
+        ref={overlayRef}
+        className="absolute inset-0 pointer-events-none"
+        style={{ width: '100%', height: '100%' }}
+      />
 
       {/* 4/27 JacklynX changed - SVG axes indicator + coordinate inputs, bottom-left */}
-      <CameraControlPanel controlsRef={controlsRef} livePos={livePos} liveZoom={liveZoom} initialDistance={initialDistance} zUp={zUp} onToggleZUp={onToggleZUp ?? (() => {})} />
+      <CameraControlPanel controlsRef={controlsRef} livePos={livePos} liveZoom={liveZoom} initialDistance={initialDistance} zUp={zUp} onToggleZUp={onToggleZUp ?? (() => {})} axesSettings={axesSettings} onAxesSettingsChange={onAxesSettingsChange} />
     </CanvasErrorBoundary>
   );
 });

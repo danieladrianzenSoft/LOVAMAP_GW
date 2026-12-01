@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom';
 import History from '../../app/helpers/History';
 import useUndoShortcut from '../../app/common/hooks/undo';
 import CanvasViewer, { CanvasViewerHandle } from './canvas-viewer';
+import { AxesSettings, DEFAULT_AXES_SETTINGS } from './axes-overlay';
 import InfoPanel from './info-panel';
 import HiddenPanel from './hidden-panel';
 import SelectedPanel from './selected-panel';
@@ -17,6 +18,7 @@ import ParticlesPanel from './particles-panel';
 import { useUndoManager } from '../../app/common/hooks/useUndoManager';
 import AcknowledgementModal from '../acknowledgement/acknowledgement-modal';
 import { useMediaQuery } from '../../app/common/hooks/useMediaQuery';
+import { useOnClickOutside } from '../../app/common/hooks/useOnClickOutside';
 import MobileToolbar, { MobileTab } from './mobile-toolbar';
 import BottomSheet from './bottom-sheet';
 import MobileFloatingChips from './mobile-floating-chips';
@@ -26,7 +28,7 @@ import { DEFAULT_CATEGORY, SearchCategory, categoryToPreFilter } from '../../app
 import { SearchResultsDropdown } from '../../app/common/ai-search-bar/search-results-dropdown';
 import { ScaffoldGroup } from '../../app/models/scaffoldGroup';
 import toast from 'react-hot-toast';
-import { FaCamera, FaUndo } from 'react-icons/fa';
+import { FaCamera, FaCube, FaUndo } from 'react-icons/fa';
 import LoadingSpinner from '../../app/common/loading-spinner/loading-spinner';
 import Tag from '../../app/common/tag/tag';
 import { getStiffnessLabel } from '../../constants/particle-stiffnesses';
@@ -88,6 +90,12 @@ const Visualization: React.FC = () => {
 	const [slicingActive, setSlicingActive] = useState(true);
 	const [sliceXThreshold, setSliceXThreshold] = useState<number | null>(null);
 	const [zUp, setZUp] = useState(false);
+	const [axesSettings, setAxesSettings] = useState<AxesSettings>(DEFAULT_AXES_SETTINGS);
+	const [exportScale, setExportScale] = useState(2);
+	const [screenshotMenuOpen, setScreenshotMenuOpen] = useState(false);
+	const [isCapturing, setIsCapturing] = useState(false);
+	const screenshotMenuRef = useRef<HTMLDivElement>(null);
+	useOnClickOutside(screenshotMenuRef, () => setScreenshotMenuOpen(false));
 	// const [sliceHiddenParticleIds, setSliceHiddenParticleIds] = useState<Set<string>>(new Set());
 	const [sliceDomainBounds, setSliceDomainBounds] = useState<{
 		min: THREE.Vector3;
@@ -849,21 +857,48 @@ const Visualization: React.FC = () => {
 
 	const handleManualScreenshot = () => setShowAcknowledgement(true);
 
-	const handleConfirmAcknowledgement = () => {
-		const canvas = canvasRef.current;
-		if (canvas) {
-			canvas.toBlob((blob) => {
-				if (!blob) return;
-	
-				const url = URL.createObjectURL(blob);
-				const link = document.createElement("a");
-				link.href = url;
-				link.download = `scaffold-${selectedScaffoldId}.png`;
-				link.click();
-				URL.revokeObjectURL(url);
-			}, "image/png");
-		}
+	// Pixel size of the WebGL canvas (already includes devicePixelRatio).
+	const baseCanvasSize = canvasRef.current
+		? { w: canvasRef.current.width, h: canvasRef.current.height }
+		: null;
+	const SCREENSHOT_OPTIONS = [
+		{ scale: 1, label: 'Screen' },
+		{ scale: 2, label: 'High' },
+		{ scale: 3, label: 'Print' },
+		{ scale: 4, label: 'Max' },
+	];
+	const handlePickScreenshotScale = (scale: number) => {
+		setExportScale(scale);
+		setScreenshotMenuOpen(false);
+		setShowAcknowledgement(true);
+	};
+
+	const handleConfirmAcknowledgement = async () => {
 		setShowAcknowledgement(false);
+		const download = (blob: Blob | null) => {
+			if (!blob) return;
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = `scaffold-${selectedScaffoldId}.png`;
+			link.click();
+			URL.revokeObjectURL(url);
+		};
+		setIsCapturing(true);
+		try {
+			// Let the "Saving…" state paint before the (synchronous) tiled render
+			// blocks the main thread.
+			await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+			// High-res render with the axes overlay composited in.
+			const blob = await canvasViewerRef.current?.captureImage(exportScale);
+			if (blob) { download(blob); return; }
+			canvasRef.current?.toBlob(download, "image/png");
+		} catch (e) {
+			console.error("High-res capture failed, falling back to on-screen canvas:", e);
+			canvasRef.current?.toBlob(download, "image/png");
+		} finally {
+			setIsCapturing(false);
+		}
 	};
 
 	const meshMissing = !isBusy && meshList.length === 0 && hasAttemptedLoadRef.current;
@@ -990,6 +1025,8 @@ const Visualization: React.FC = () => {
 								onCanvasCreated={(el) => canvasRef.current = el}
 								zUp={zUp}
 								onToggleZUp={() => setZUp(prev => !prev)}
+								axesSettings={axesSettings}
+								onAxesSettingsChange={setAxesSettings}
 							/>
 						</div>
 					)}
@@ -1017,13 +1054,53 @@ const Visualization: React.FC = () => {
 						<span className="text-sm font-medium text-gray-800">Reset view</span>
 						<FaUndo className="text-gray-600" />
 					</button>
+					<div ref={screenshotMenuRef} className="relative">
+						<button
+							onClick={() => setScreenshotMenuOpen(o => !o)}
+							disabled={isCapturing}
+							title="Screenshot"
+							className={`bg-white shadow-lg rounded-full px-4 py-2 flex items-center gap-2 transition ${isCapturing ? 'cursor-wait' : 'hover:shadow-xl'}`}
+						>
+							<span className="text-sm font-medium text-gray-800">{isCapturing ? 'Saving…' : 'Screenshot'}</span>
+							{isCapturing ? (
+								<svg className="animate-spin h-4 w-4 text-gray-600" viewBox="0 0 24 24">
+									<circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+									<path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+								</svg>
+							) : (
+								<FaCamera className="text-gray-600" />
+							)}
+						</button>
+						{screenshotMenuOpen && (
+							<div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-56 bg-white rounded-xl shadow-xl border border-gray-200 py-1.5">
+								<div className="px-3 pt-1 pb-1.5 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+									Download resolution
+								</div>
+								{SCREENSHOT_OPTIONS.map(({ scale, label }) => (
+									<button
+										key={scale}
+										onClick={() => handlePickScreenshotScale(scale)}
+										className={`w-full px-3 py-1.5 flex items-center justify-between text-sm hover:bg-gray-100 transition ${scale === exportScale ? 'text-gray-900 font-medium' : 'text-gray-700'}`}
+									>
+										<span>{label} <span className="text-gray-400">({scale}×)</span></span>
+										<span className="tabular-nums text-gray-500 text-xs">
+											{baseCanvasSize ? `${baseCanvasSize.w * scale} × ${baseCanvasSize.h * scale}` : ''}
+										</span>
+									</button>
+								))}
+								<div className="px-3 pt-1.5 pb-1 text-xs text-gray-400 border-t border-gray-100 mt-1">
+									PNG, same framing as on screen
+								</div>
+							</div>
+						)}
+					</div>
 					<button
-						onClick={handleManualScreenshot}
-						title="Screenshot"
-						className="bg-white shadow-lg rounded-full px-4 py-2 flex items-center gap-2 hover:shadow-xl transition"
+						onClick={() => setAxesSettings(s => ({ ...s, show: !s.show }))}
+						title="Show/hide labelled axes (more options under the camera panel)"
+						className={`shadow-lg rounded-full px-4 py-2 flex items-center gap-2 hover:shadow-xl transition ${axesSettings.show ? 'bg-gray-800 text-white' : 'bg-white text-gray-800'}`}
 					>
-						<span className="text-sm font-medium text-gray-800">Screenshot</span>
-						<FaCamera className="text-gray-600" />
+						<span className="text-sm font-medium">Axes</span>
+						<FaCube className={axesSettings.show ? 'text-white' : 'text-gray-600'} />
 					</button>
 				</div>
 			)}
