@@ -33,7 +33,7 @@ RUN if [ "$NODE_ENV" = "production" ]; then \
 RUN npm run build
 
 # Stage 2: Serve with Nginx
-FROM nginx:alpine
+FROM nginx:stable-alpine
 WORKDIR /usr/share/nginx/html
 
 # Remove old frontend files before copying the new ones

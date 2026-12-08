@@ -7,7 +7,7 @@ RUN npm install --legacy-peer-deps
 COPY . .
 RUN npm run build
 
-FROM nginx:alpine
+FROM nginx:stable-alpine
 WORKDIR /usr/share/nginx/html
 
 RUN rm -rf /usr/share/nginx/html/*
