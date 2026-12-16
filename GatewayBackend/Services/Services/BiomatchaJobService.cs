@@ -132,6 +132,9 @@ namespace Services.Services
 		{
 			if (await _jobs.GetJobByIdAsync(id) is not { } job) return null;
 			if (job.CreatorId != userId) return new(null, Status: 409, ErrorMessage: "This submission ID is already in use.");
+			// Refused earlier, but that answer may not have reached the user
+			if (job.Status == JobStatus.Failed && !job.IsSubmittedToCore)
+				return new(null, Status: 409, ErrorMessage: job.ErrorMessage);
 			return new(job, job.IsSubmittedToCore);
 		}
 

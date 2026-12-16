@@ -221,6 +221,20 @@ public class BiomatchaJobTests : IDisposable
         Assert.Single(Core.SubmissionsOf($"{submission}"));
     }
 
+    [Fact]
+    public async Task Repeating_a_refused_submission_gives_the_reason_again()
+    {
+        var user = await _gateway.UserAsync();
+        Core.BeforeAccept = _ => Task.FromResult<IResult?>(FakeCore.Error(400, "invalid_parameters", "The diameter is too small."));
+        var submission = Guid.NewGuid();
+        await SubmitAsync(user, HttpStatusCode.BadRequest, submission);
+
+        var response = await SubmitAsync(user, HttpStatusCode.Conflict, submission);
+
+        Assert.Equal("The diameter is too small.", response.GetProperty("message").GetString());
+        Assert.Single(Core.SubmissionsOf($"{submission}"));
+    }
+
     // ---- Cancelling ----------------------------------------------------------------------------------
 
     [Theory]
