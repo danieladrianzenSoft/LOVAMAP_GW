@@ -48,7 +48,7 @@ test('Cellpose AI keeps the values, and sends no dy', async () => {
 	const { onSubmit, file } = await show();
 	setDiameter('80');
 	choose(/Cellpose AI/);
-	expect(screen.getByText(/up to 1 hour/)).toBeInTheDocument();
+	expect(screen.getByText(/Limit: 5 h per user per month, 1 h per run\. Failed runs also count/)).toBeInTheDocument();
 	await submit();
 	expect(onSubmit).toHaveBeenCalledWith({
 		method: 'biomatcha', submissionId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
@@ -57,8 +57,15 @@ test('Cellpose AI keeps the values, and sends no dy', async () => {
 });
 
 test('the monthly limit and what is left of it are shown', async () => {
-	await show({}, 100, { gpuUsage: { usedSeconds: 3600, inFlightSeconds: 600, limitSeconds: 18000, remainingSeconds: 13800, resetsAt: '2027-01-01T00:00:00Z' } });
-	expect(screen.getByText(/Limit of 5 h per month: 3 h 50 min left, resets/)).toBeInTheDocument();
+	await show({}, 100, { gpuUsage: { usedSeconds: 3600, inFlightSeconds: 600, limitSeconds: 36000, remainingSeconds: 13800, resetsAt: '2027-01-01T00:00:00Z' } });
+	expect(screen.getByText(/3 h 50 min left this month, resets/)).toBeInTheDocument();
+	choose(/Cellpose AI/);
+	expect(screen.getByText(/Limit: 10 h per user per month/)).toBeInTheDocument();
+});
+
+test('the form says so if the remaining time is not available', async () => {
+	await show({}, 100, { gpuUsage: null });
+	expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
 });
 
 test('without BioMATCHA on the server there is no choice', async () => {

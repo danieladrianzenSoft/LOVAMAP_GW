@@ -4,7 +4,7 @@ import { FaSpinner, FaCheckCircle, FaExclamationTriangle, FaTimes } from 'react-
 import { extractTifMetadata, TifMetadata } from '../../app/helpers/tifMetadata';
 import { BiomatchaJob, GpuUsage, SegmentationJob, SegmentationMethod } from '../../app/models/job';
 import {
-	BIOMATCHA_VOXEL_WARNING, SEGMENTATION_METHODS, formatGpuUsage, hasSquarePixels,
+	BIOMATCHA_VOXEL_WARNING, SEGMENTATION_METHODS, formatLimits, formatTimeLeft, hasSquarePixels,
 } from '../../app/helpers/segmentationMethods';
 import agent from '../../app/api/agent';
 import VersionBadge from './version-badge';
@@ -14,6 +14,7 @@ interface Props {
 	onSubmit: (job: SegmentationJob | BiomatchaJob) => Promise<boolean>;
 	biomatchaAvailable?: boolean;
 	gongVersion?: string | null;
+	/** Undefined while loading, null if it could not be loaded. */
 	gpuUsage?: GpuUsage | null;
 }
 
@@ -200,8 +201,11 @@ const SegmentationJobForm: React.FC<Props> = ({
 									</span>
 									{m === 'biomatcha' && gpuUsage && (
 										<span className={`block text-xs ${gpuUsage.remainingSeconds > 0 ? 'text-gray-500' : 'text-amber-700'}`}>
-											{formatGpuUsage(gpuUsage)}
+											{formatTimeLeft(gpuUsage)}
 										</span>
+									)}
+									{m === 'biomatcha' && gpuUsage === null && (
+										<span className="block text-xs text-gray-400">Your remaining time could not be loaded</span>
 									)}
 								</span>
 							</label>
@@ -209,7 +213,7 @@ const SegmentationJobForm: React.FC<Props> = ({
 					</div>
 					{isBiomatcha && (
 						<p className="text-xs text-gray-500 mt-2">
-							Each run can take up to 1 hour and is stopped after that. Failed runs also count towards your monthly limit.
+							{formatLimits(gpuUsage)} Failed runs also count towards your monthly limit.
 						</p>
 					)}
 				</fieldset>

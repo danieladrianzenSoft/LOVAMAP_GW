@@ -15,7 +15,7 @@ const RunSegmentation: React.FC<RunSegmentationProps> = ({ onJobSubmitted }) => 
 	const { jobStore } = useStore();
 
 	const biomatchaAvailable = isBiomatchaAvailable(jobStore.toolVersions);
-	const [gpuUsage, setGpuUsage] = useState<GpuUsage | null>(null);
+	const [gpuUsage, setGpuUsage] = useState<GpuUsage | null>();
 
 	useEffect(() => { jobStore.loadToolVersions(); }, [jobStore]);
 	useEffect(() => {

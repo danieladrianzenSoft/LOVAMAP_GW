@@ -45,8 +45,14 @@ const formatDuration = (seconds: number): string => {
 export const formatResetDate = (resetsAt: string): string =>
 	new Date(resetsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' });
 
-export const formatGpuUsage = (usage: GpuUsage): string =>
-	`Limit of ${formatDuration(usage.limitSeconds)} per month: ${formatDuration(usage.remainingSeconds)} left, resets ${formatResetDate(usage.resetsAt)}`;
+export const formatTimeLeft = (usage: GpuUsage): string =>
+	`${formatDuration(usage.remainingSeconds)} left this month, resets ${formatResetDate(usage.resetsAt)}`;
+
+/** Core's normal monthly limit. Only used while the user's own limit is not known. */
+const DEFAULT_MONTHLY_LIMIT_SECONDS = 5 * 3600;
+
+export const formatLimits = (usage: GpuUsage | null | undefined): string =>
+	`Limit: ${formatDuration(usage?.limitSeconds ?? DEFAULT_MONTHLY_LIMIT_SECONDS)} per user per month, 1 h per run.`;
 
 /** "my beads.tif" and "json" give "my beads_results.json" */
 export const getResultFileName = (jobId: string, fileName: string | null | undefined, extension: string): string =>
