@@ -29,7 +29,7 @@ const RunMesh: React.FC<RunMeshProps> = ({ onJobSubmitted }) => {
 
 	return (
 		<div>
-			<p className="text-gray-500 mb-8">
+			<p className="text-gray-500 mb-6">
 				Generate 3D meshes for visualization from voxelized .json data or .dat files. The .json format is the same output produced by particle segmentation and the standard input for LOVAMAP analysis.
 			</p>
 			<MeshJobForm onSubmit={handleSubmit} />

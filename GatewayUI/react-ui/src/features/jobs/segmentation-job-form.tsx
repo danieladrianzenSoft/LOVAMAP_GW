@@ -1,6 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useDropzone } from 'react-dropzone';
-import { FaExclamationTriangle, FaSpinner } from 'react-icons/fa';
 import { extractTifMetadata, TifMetadata } from '../../app/helpers/tifMetadata';
 import { BiomatchaJob, GpuUsage, SegmentationJob, SegmentationMethod } from '../../app/models/job';
 import {
@@ -8,6 +6,9 @@ import {
 } from '../../app/helpers/segmentationMethods';
 import agent from '../../app/api/agent';
 import VersionBadge from './version-badge';
+import {
+	Busy, Choice, DropArea, FileLine, FormPanel, FormRow, Note, SubmitRow, inputClass, radioClass,
+} from './job-form-parts';
 
 interface Props {
 	/** Resolves to false if there is certainly no job, so the next attempt is a new submission. */
@@ -36,60 +37,10 @@ const parsePositive = (value: string): number | null => {
 /** The largest limit is 1 GiB, which is 1073 MB */
 const formatLimit = (mb: number): string => mb >= 1000 ? `${Math.floor(mb / 1000)} GB` : `${mb} MB`;
 
+const ACCEPTED_FILES = { 'image/tiff': ['.tif', '.tiff'] };
+
 /** Fallback if the config endpoint is unreachable */
 const DEFAULT_MAX_FILE_SIZE_MB = { gong: 500, biomatcha: 1024 };
-
-/** One line of the form: label on the left, or above on small screens. */
-const FormRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-	<div className="px-6 py-5 md:grid md:grid-cols-[8rem_1fr] md:gap-6">
-		<div className="mb-2 text-sm font-medium text-gray-700 md:mb-0">{label}</div>
-		<div className="min-w-0 space-y-2 text-sm text-gray-700">{children}</div>
-	</div>
-);
-
-/** Gray for information. Color only if the user should do something. */
-const Note: React.FC<{ tone?: 'info' | 'warning' | 'error'; children: React.ReactNode }> = ({ tone = 'info', children }) => (
-	<p className={`flex items-start gap-1.5 text-xs ${{ info: 'text-gray-500', warning: 'text-amber-700', error: 'text-red-600' }[tone]}`}>
-		{tone !== 'info' && <FaExclamationTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />}
-		<span>{children}</span>
-	</p>
-);
-
-interface ChoiceProps<T extends string | number> {
-	name: string;
-	label: string;
-	options: { value: T; label: string }[];
-	value: T;
-	onChange: (value: T) => void;
-}
-
-/** Radio buttons that look like one control. */
-const Choice = <T extends string | number>({ name, label, options, value, onChange }: ChoiceProps<T>) => (
-	<div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-gray-300 p-0.5">
-		{options.map((option) => (
-			<label
-				key={option.value}
-				className={`cursor-pointer rounded px-4 py-1.5 transition-colors focus-within:ring-2 focus-within:ring-link-100 ${
-					value === option.value ? 'bg-link-200 text-white' : 'text-gray-600 hover:text-gray-900'
-				}`}
-			>
-				<input
-					type="radio"
-					name={name}
-					checked={value === option.value}
-					onChange={() => onChange(option.value)}
-					className="sr-only"
-				/>
-				{option.label}
-			</label>
-		))}
-	</div>
-);
-
-const inputClass = (isInvalid: boolean, isNeeded = false): string =>
-	`w-32 rounded-md border bg-white px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-link-100 ${
-		isInvalid ? 'border-red-400' : isNeeded ? 'border-amber-400' : 'border-gray-300'
-	}`;
 
 const SegmentationJobForm: React.FC<Props> = ({
 	onSubmit, biomatchaAvailable = false, gongVersion, biomatchaVersion, gpuUsage,
@@ -149,16 +100,6 @@ const SegmentationJobForm: React.FC<Props> = ({
 		}
 	}, []);
 
-	const onDrop = useCallback((accepted: File[]) => {
-		if (accepted.length > 0) handleFile(accepted[0]);
-	}, [handleFile]);
-
-	const { getRootProps, getInputProps, isDragActive } = useDropzone({
-		onDrop,
-		accept: { 'image/tiff': ['.tif', '.tiff'] },
-		multiple: false,
-	});
-
 	const handleClear = () => {
 		setFile(null);
 		setMetadata(null);
@@ -216,7 +157,7 @@ const SegmentationJobForm: React.FC<Props> = ({
 	const notInFile = dimensions.filter((d) => !d.fromFile).map((d) => d.key);
 
 	return (
-		<div className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
+		<FormPanel>
 			{biomatchaAvailable && (
 				<FormRow label="Method">
 					<fieldset disabled={isSubmitting} className="grid gap-4 md:grid-cols-2">
@@ -229,7 +170,7 @@ const SegmentationJobForm: React.FC<Props> = ({
 									value={m}
 									checked={method === m}
 									onChange={() => setMethod(m)}
-									className="mt-0.5 h-4 w-4 accent-link-200"
+									className={radioClass}
 								/>
 								<span className="space-y-1">
 									<span className="block">
@@ -263,39 +204,17 @@ const SegmentationJobForm: React.FC<Props> = ({
 							{' '}{isBiomatcha ? 'single-channel 3D stack with square pixels' : 'binarized, single-channel 3D stack'},
 							{' '}.tif, up to {formatLimit(maxFileSizeMb)}
 						</p>
-						<div
-							{...getRootProps()}
-							className={`cursor-pointer rounded-md border border-dashed px-6 py-10 text-center text-gray-500 transition-colors ${
-								isDragActive ? 'border-link-200 bg-gray-50' : 'border-gray-300 hover:border-gray-400'
-							}`}
-						>
-							<input {...getInputProps()} />
-							Drop a .tif file here, or click to select one
-						</div>
+						<DropArea accept={ACCEPTED_FILES} onFile={handleFile}>Drop a .tif file here, or click to select one</DropArea>
 					</>
 				) : (
 					<>
-						<div className="flex items-baseline justify-between gap-4">
-							<div className="min-w-0 break-words">
-								{file.name}
-								<span className="text-gray-500">
-									{' '}· {(file.size / 1_000_000).toFixed(1)} MB
-									{metadata?.channels === 1 && ' · single-channel'}
-									{metadata?.isBinary && ' · binarized'}
-								</span>
-							</div>
-							<button
-								type="button"
-								className="shrink-0 text-gray-500 underline hover:text-gray-800 disabled:opacity-50"
-								onClick={handleClear}
-								disabled={isSubmitting}
-							>
-								Change
-							</button>
-						</div>
-						{isExtracting && (
-							<p className="flex items-center gap-2 text-xs text-gray-500"><FaSpinner className="animate-spin" /> Reading the file...</p>
-						)}
+						<FileLine
+							file={file}
+							details={[metadata?.channels === 1 && 'single-channel', metadata?.isBinary && 'binarized']}
+							onClear={handleClear}
+							disabled={isSubmitting}
+						/>
+						{isExtracting && <Busy>Reading the file...</Busy>}
 						{!isExtracting && !metadata && <Note tone="error">This file could not be read. Please choose another one.</Note>}
 						{fileSizeError && (
 							<Note tone="error">
@@ -412,20 +331,15 @@ const SegmentationJobForm: React.FC<Props> = ({
 						</Note>
 					</FormRow>
 
-					<div className="px-6 py-5 md:pl-[11rem]">
-						<button
-							type="button"
-							onClick={handleSubmit}
-							disabled={isSubmitting || (!canSubmit && submitAttempted)}
-							className="button-primary gap-2"
-						>
-							{isSubmitting && <FaSpinner className="animate-spin" />}
-							{isSubmitting ? 'Submitting...' : 'Submit segmentation job'}
-						</button>
-					</div>
+					<SubmitRow
+						label="Submit segmentation job"
+						isSubmitting={isSubmitting}
+						disabled={!canSubmit && submitAttempted}
+						onClick={handleSubmit}
+					/>
 				</>
 			)}
-		</div>
+		</FormPanel>
 	);
 };
 

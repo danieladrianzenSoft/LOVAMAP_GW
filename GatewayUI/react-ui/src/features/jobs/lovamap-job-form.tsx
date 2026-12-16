@@ -1,17 +1,22 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useDropzone } from 'react-dropzone';
-import { FaSpinner, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
+import React, { useCallback, useEffect, useState } from 'react';
+import { FaCheckCircle } from 'react-icons/fa';
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react';
 import { validateLovamapFile, LovamapFileValidation } from '../../app/helpers/lovamapFileValidation';
 import { Job, JobForList, LovamapFromSourceJob } from '../../app/models/job';
 import { Preview3D } from './preview3d';
 import { formatDate } from '../../app/utils/format-date';
+import { Busy, DropArea, FileLine, FormPanel, FormRow, Note, SubmitRow, Toggle, inputClass, radioClass } from './job-form-parts';
 
 interface Props {
 	segmentationJobs: JobForList[];
 	onUploadSubmit: (job: Job) => Promise<void>;
 	onSourceSubmit: (job: LovamapFromSourceJob) => Promise<void>;
 }
+
+const ACCEPTED_FILES = {
+	'application/json': ['.json'],
+	'text/plain': ['.dat', '.txt'],
+};
 
 const CLUSTER_EXTERIOR_PORES_HELP =
 	'Merges boundary pores connected through surface pathways into a single pore. ' +
@@ -52,8 +57,6 @@ const LovamapJobForm: React.FC<Props> = ({ segmentationJobs, onUploadSubmit, onS
 	const [generateMesh, setGenerateMesh] = useState(true);
 	const [clusterExteriorPores, setClusterExteriorPores] = useState(false);
 
-	const fileInputRef = useRef<HTMLInputElement>(null);
-
 	const handleFile = useCallback(async (selectedFile: File) => {
 		setFile(selectedFile);
 		setValidation(null);
@@ -68,24 +71,6 @@ const LovamapJobForm: React.FC<Props> = ({ segmentationJobs, onUploadSubmit, onS
 			setIsValidating(false);
 		}
 	}, []);
-
-	const onDrop = useCallback((accepted: File[]) => {
-		if (accepted.length > 0) handleFile(accepted[0]);
-	}, [handleFile]);
-
-	const { getRootProps, getInputProps, isDragActive } = useDropzone({
-		onDrop,
-		accept: {
-			'application/json': ['.json'],
-			'text/plain': ['.dat', '.txt'],
-		},
-		multiple: false,
-	});
-
-	const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const f = e.target.files?.[0];
-		if (f) handleFile(f);
-	};
 
 	const handleClear = () => {
 		setFile(null);
@@ -130,6 +115,17 @@ const LovamapJobForm: React.FC<Props> = ({ segmentationJobs, onUploadSubmit, onS
 		}
 	};
 
+	const extension = file?.name.toLowerCase().split('.').pop();
+	const needsDx = extension === 'dat' || extension === 'txt';
+	const formatSize = (size: number | number[]) => (Array.isArray(size) ? size.join(' x ') : size);
+	const fileDetails = !validation?.valid || isValidating ? []
+		: validation.type === 'dat' ? [`${validation.particleCount.toLocaleString()} particles`]
+			: [
+				validation.beadCount != null && `${validation.beadCount.toLocaleString()} particles`,
+				`domain ${formatSize(validation.domainSize)}`,
+				`voxel size ${formatSize(validation.voxelSize)}`,
+			];
+
 	const canSubmitUpload = file && validation?.valid && !isValidating && !isSubmitting;
 	const canSubmitSource = mode === 'source' && selectedJob && !isSubmitting;
 
@@ -137,52 +133,45 @@ const LovamapJobForm: React.FC<Props> = ({ segmentationJobs, onUploadSubmit, onS
 		`${job.fileName || 'Segmentation'} — ${formatDate(job.submittedAt)} — ${job.id.substring(0, 8)}`;
 
 	return (
-		<div className="space-y-6">
-			{/* Mode selector */}
-			<div className="flex gap-2">
-				<label
-					className={`flex items-center gap-2 cursor-pointer rounded-md border px-4 py-2 transition text-sm ${
-						mode === 'source'
-							? 'border-link-200 bg-link-50/30 text-link-200 font-medium'
-							: hasSegJobs
-								? 'border-gray-200 text-gray-500 hover:border-gray-300'
-								: 'border-gray-200 text-gray-300 opacity-50 cursor-not-allowed'
-					}`}
-				>
-					<input
-						type="radio"
-						name="lovamap-input-mode"
-						checked={mode === 'source'}
-						onChange={() => handleModeSwitch('source')}
-						disabled={!hasSegJobs}
-						className="accent-link-200"
-					/>
-					From prior segmentation job
-				</label>
-				<label
-					className={`flex items-center gap-2 cursor-pointer rounded-md border px-4 py-2 transition text-sm ${
-						mode === 'upload'
-							? 'border-link-200 bg-link-50/30 text-link-200 font-medium'
-							: 'border-gray-200 text-gray-500 hover:border-gray-300'
-					}`}
-				>
-					<input
-						type="radio"
-						name="lovamap-input-mode"
-						checked={mode === 'upload'}
-						onChange={() => handleModeSwitch('upload')}
-						className="accent-link-200"
-					/>
-					Upload standalone particle data file
-				</label>
-			</div>
+		<FormPanel>
+			<FormRow label="Particle data">
+				<fieldset disabled={isSubmitting} className="grid gap-4 md:grid-cols-2">
+					<legend className="sr-only">Particle data</legend>
+					<label className={`flex items-start gap-3 ${hasSegJobs ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}>
+						<input
+							type="radio"
+							name="lovamap-input-mode"
+							checked={mode === 'source'}
+							onChange={() => handleModeSwitch('source')}
+							disabled={!hasSegJobs}
+							className={radioClass}
+						/>
+						<span className="space-y-1">
+							<span className="block font-medium text-gray-800">From a segmentation job</span>
+							<span className="block text-xs text-gray-500">
+								{hasSegJobs ? 'Use the result of a job you already ran.' : 'You have no completed segmentation jobs yet.'}
+							</span>
+						</span>
+					</label>
+					<label className="flex cursor-pointer items-start gap-3">
+						<input
+							type="radio"
+							name="lovamap-input-mode"
+							checked={mode === 'upload'}
+							onChange={() => handleModeSwitch('upload')}
+							className={radioClass}
+						/>
+						<span className="space-y-1">
+							<span className="block font-medium text-gray-800">Upload a file</span>
+							<span className="block text-xs text-gray-500">Use your own .json, .dat or .txt file.</span>
+						</span>
+					</label>
+				</fieldset>
+			</FormRow>
 
-			{/* From source: job selector + generateMesh + clusterExteriorPores */}
 			{mode === 'source' && hasSegJobs && (
-				<div className="space-y-4">
-					{/* Custom Listbox dropdown */}
-					<div className="flex flex-col text-sm">
-						<label className="text-gray-500 mb-1">Particle data source</label>
+				<>
+					<FormRow label="Job">
 						<Listbox value={selectedJob} onChange={setSelectedJob}>
 							<div className="relative">
 								<ListboxButton className="relative w-full cursor-pointer rounded-md border border-gray-200 bg-white py-2 pl-3 pr-10 text-left text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-link-100 transition">
@@ -223,224 +212,68 @@ const LovamapJobForm: React.FC<Props> = ({ segmentationJobs, onUploadSubmit, onS
 								</ListboxOptions>
 							</div>
 						</Listbox>
-					</div>
-
-					<div className="rounded-lg border border-gray-200 bg-gray-50 p-5 space-y-5">
-						<div className="text-sm text-gray-500">
-							Run LOVAMAP analysis on the output of the selected particle segmentation job.
+					</FormRow>
+					<FormRow label="Options">
+						<div className="space-y-4">
+							<Toggle label="Generate mesh" checked={generateMesh} onChange={setGenerateMesh} />
+							<Toggle label="Cluster exterior pores" checked={clusterExteriorPores} onChange={setClusterExteriorPores}>
+								<Note>{CLUSTER_EXTERIOR_PORES_HELP}</Note>
+							</Toggle>
 						</div>
-						<div className="flex justify-between items-center">
-							<span className="text-sm text-gray-600">Generate mesh</span>
-							<label className="inline-flex items-center relative w-11 h-6 cursor-pointer">
-								<input
-									type="checkbox"
-									className="sr-only peer"
-									checked={generateMesh}
-									onChange={(e) => setGenerateMesh(e.target.checked)}
-								/>
-								<div className="w-full h-full bg-gray-200 rounded-full peer-checked:bg-link-100 transition-colors" />
-								<div className="absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform transform peer-checked:translate-x-5" />
-							</label>
-						</div>
-						<div className="space-y-1.5">
-							<div className="flex justify-between items-center">
-								<span className="text-sm text-gray-600">Cluster exterior pores</span>
-								<label className="inline-flex items-center relative w-11 h-6 cursor-pointer">
-									<input
-										type="checkbox"
-										className="sr-only peer"
-										checked={clusterExteriorPores}
-										onChange={(e) => setClusterExteriorPores(e.target.checked)}
-									/>
-									<div className="w-full h-full bg-gray-200 rounded-full peer-checked:bg-link-100 transition-colors" />
-									<div className="absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform transform peer-checked:translate-x-5" />
-								</label>
-							</div>
-							<p className="text-xs text-gray-400">
-								{CLUSTER_EXTERIOR_PORES_HELP}
-							</p>
-						</div>
-						<div className="pt-2">
-							<button
-								type="button"
-								onClick={handleSubmit}
-								disabled={!canSubmitSource}
-								className="button-outline disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-							>
-								{isSubmitting && <FaSpinner className="animate-spin" />}
-								{isSubmitting ? 'Submitting...' : 'Submit LOVAMAP Job'}
-							</button>
-						</div>
-					</div>
-				</div>
+					</FormRow>
+					<SubmitRow label="Submit LOVAMAP job" isSubmitting={isSubmitting} disabled={!canSubmitSource} onClick={handleSubmit} />
+				</>
 			)}
 
-			{/* Upload mode: file picker + validation + preview */}
 			{mode === 'upload' && (
-				<div>
+				<FormRow label="File">
 					{!file ? (
-						<div>
-							<div
-								{...getRootProps()}
-								className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
-									isDragActive ? 'border-link-100 bg-link-50/20' : 'border-gray-300 hover:border-gray-400'
-								}`}
-							>
-								<input {...getInputProps()} />
-								<p className="text-gray-500">
-									Drag & drop a <strong>.dat</strong>, <strong>.txt</strong>, or <strong>.json</strong> file here, or click to select
-								</p>
-								<p className="text-xs text-gray-400 mt-1">
-									<strong>.dat/.txt</strong> — four columns per row: x, y, z coordinates and radius (µm) of each spherical particle
-								</p>
-								<p className="text-xs text-gray-400 mt-0.5">
-									<strong>.json</strong> — voxelized particle domain containing 1D voxel-index ranges for each bead
-								</p>
+						<>
+							<div>
+								<span className="font-medium">Requirements:</span> one of these
+								<ul className="mt-1 list-inside list-disc space-y-0.5">
+									<li>.json: voxelized particle data, such as a particle segmentation result</li>
+									<li>.dat or .txt: one row per spherical particle, with x, y, z and radius (µm)</li>
+								</ul>
 							</div>
-							<input
-								ref={fileInputRef}
-								type="file"
-								accept=".json,.dat,.txt"
-								onChange={handleFileInput}
-								className="hidden"
-							/>
-						</div>
+							<DropArea accept={ACCEPTED_FILES} onFile={handleFile}>Drop a .json, .dat or .txt file here, or click to select one</DropArea>
+						</>
 					) : (
-						<div>
-							<div className="flex items-center justify-between mb-4">
-								<div className="flex items-center gap-2">
-									<span className="font-medium text-gray-700">{file.name}</span>
-									<span className="text-xs text-gray-400">
-										({(file.size / (1024 * 1024)).toFixed(1)} MB)
-									</span>
-								</div>
-								<button
-									type="button"
-									className="text-sm text-link-200 hover:underline"
-									onClick={handleClear}
-									disabled={isSubmitting}
-								>
-									Change file
-								</button>
-							</div>
-
-							{isValidating && (
-								<div className="flex items-center gap-2 text-sm text-gray-500 mb-4">
-									<FaSpinner className="animate-spin" /> Validating file...
-								</div>
-							)}
-
-							{validation && !isValidating && (
-								<div className="bg-gray-50 rounded-lg p-4 mb-6 space-y-2">
-									<div className="text-sm font-medium text-gray-700 mb-2">File Validation</div>
-
-									<div className="flex flex-wrap gap-3 mb-3">
-										{validation.valid ? (
-											<>
-												{validation.type === 'dat' && (
-													<span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700">
-														<FaCheckCircle /> {validation.particleCount.toLocaleString()} particles
-													</span>
-												)}
-												{validation.type === 'json' && (
-													<>
-														{validation.beadCount != null && (
-														<span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700">
-															<FaCheckCircle /> {validation.beadCount.toLocaleString()} beads
-														</span>
-													)}
-														<span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700">
-															<FaCheckCircle /> Domain: {Array.isArray(validation.domainSize) ? validation.domainSize.join(' x ') : validation.domainSize}
-														</span>
-														<span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700">
-															<FaCheckCircle /> Voxel size: {Array.isArray(validation.voxelSize) ? validation.voxelSize.join(' x ') : validation.voxelSize}
-														</span>
-													</>
-												)}
-											</>
-										) : (
-											<span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-red-100 text-red-700">
-												<FaExclamationTriangle /> {validation.error}
-											</span>
-										)}
-									</div>
-								</div>
-							)}
-
-							{/* 3D Preview */}
-							{validation && !isValidating && validation.valid && (() => {
-								const ext = file.name.toLowerCase().split('.').pop();
-								if (ext === 'dat' || ext === 'txt') {
-									return <div className="mb-6"><Preview3D file={file} /></div>;
-								}
-								if (ext === 'json') {
-									return (
-										<div className="mb-6 border rounded-md bg-gray-50 h-64 flex items-center justify-center text-sm text-gray-400">
-											No preview available for .json files
-										</div>
-									);
-								}
-								return null;
-							})()}
-
-							{/* Upload options: dx (only for .dat/.txt) + clusterExteriorPores */}
-							{validation && !isValidating && validation.valid && (() => {
-								const ext = file.name.toLowerCase().split('.').pop();
-								const needsDx = ext === 'dat' || ext === 'txt';
-								return (
-									<div className="rounded-lg border border-gray-200 bg-gray-50 p-4 mb-4 space-y-4">
-										{needsDx && (
-											<div className="flex items-center gap-3">
-												<label className="text-sm text-gray-600 w-28">dx (voxel size)</label>
-												<input
-													type="number"
-													step="0.1"
-													min="0.01"
-													value={uploadDx}
-													onChange={(e) => setUploadDx(parseFloat(e.target.value) || 4)}
-													className="border border-gray-300 rounded px-2 py-1 text-sm w-24"
-												/>
-											</div>
-										)}
-										<div className="space-y-1.5">
-											<div className="flex justify-between items-center">
-												<span className="text-sm text-gray-600">Cluster exterior pores</span>
-												<label className="inline-flex items-center relative w-11 h-6 cursor-pointer">
-													<input
-														type="checkbox"
-														className="sr-only peer"
-														checked={clusterExteriorPores}
-														onChange={(e) => setClusterExteriorPores(e.target.checked)}
-													/>
-													<div className="w-full h-full bg-gray-200 rounded-full peer-checked:bg-link-100 transition-colors" />
-													<div className="absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform transform peer-checked:translate-x-5" />
-												</label>
-											</div>
-											<p className="text-xs text-gray-400">
-												{CLUSTER_EXTERIOR_PORES_HELP}
-											</p>
-										</div>
-									</div>
-								);
-							})()}
-
-							{/* Submit */}
-							<div className="pt-4">
-								<button
-									type="button"
-									onClick={handleSubmit}
-									disabled={!canSubmitUpload}
-									className="button-outline disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-								>
-									{isSubmitting && <FaSpinner className="animate-spin" />}
-									{isSubmitting ? 'Submitting...' : 'Submit LOVAMAP Job'}
-								</button>
-							</div>
-						</div>
+						<>
+							<FileLine file={file} details={fileDetails} onClear={handleClear} disabled={isSubmitting} />
+							{isValidating && <Busy>Checking the file...</Busy>}
+							{validation && !validation.valid && !isValidating && <Note tone="error">{validation.error}</Note>}
+							{validation?.valid && !isValidating && needsDx && <div className="pt-2"><Preview3D file={file} /></div>}
+						</>
 					)}
-				</div>
+				</FormRow>
 			)}
-		</div>
+
+			{mode === 'upload' && file && validation?.valid && !isValidating && (
+				<>
+					{needsDx && (
+						<FormRow label="Voxel size">
+							<label htmlFor="uploadDx" className="mb-1 block text-xs text-gray-500">dx</label>
+							<input
+								id="uploadDx"
+								type="number"
+								step="0.1"
+								min="0.01"
+								value={uploadDx}
+								onChange={(e) => setUploadDx(parseFloat(e.target.value) || 4)}
+								className={inputClass()}
+							/>
+						</FormRow>
+					)}
+					<FormRow label="Options">
+						<Toggle label="Cluster exterior pores" checked={clusterExteriorPores} onChange={setClusterExteriorPores}>
+							<Note>{CLUSTER_EXTERIOR_PORES_HELP}</Note>
+						</Toggle>
+					</FormRow>
+					<SubmitRow label="Submit LOVAMAP job" isSubmitting={isSubmitting} disabled={!canSubmitUpload} onClick={handleSubmit} />
+				</>
+			)}
+		</FormPanel>
 	);
 };
 

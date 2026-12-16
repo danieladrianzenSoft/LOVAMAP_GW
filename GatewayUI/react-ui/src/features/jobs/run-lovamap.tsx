@@ -62,7 +62,7 @@ const RunLovamap: React.FC<RunLovamapProps> = ({ onJobSubmitted }) => {
 
 	return (
 		<div>
-			<p className="text-gray-500 mb-8">
+			<p className="text-gray-500 mb-6">
 				Run pore network analysis on particle data. Select the output of a previous particle segmentation job, or upload a standalone particle data file.
 			</p>
 			<LovamapJobForm
