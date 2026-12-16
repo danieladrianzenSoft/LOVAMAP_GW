@@ -47,7 +47,10 @@ test('Watershed is preselected and sends the diameter', async () => {
 test('Cellpose AI keeps the values, and sends no dy', async () => {
 	const { onSubmit, file } = await show();
 	setDiameter('80');
+	expect(screen.getByLabelText(/^dy/)).toBeInTheDocument();
 	choose(/Cellpose AI/);
+	expect(screen.queryByLabelText(/^dy/)).not.toBeInTheDocument();
+	expect(screen.getByText(/requires square pixels, so dy is the same as dx/)).toBeInTheDocument();
 	expect(screen.getByText(/Limit: 5 h per user per month, 1 h per run\. Failed runs also count/)).toBeInTheDocument();
 	await submit();
 	expect(onSubmit).toHaveBeenCalledWith({

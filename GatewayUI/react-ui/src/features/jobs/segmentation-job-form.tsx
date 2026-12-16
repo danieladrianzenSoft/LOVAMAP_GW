@@ -423,6 +423,12 @@ const SegmentationJobForm: React.FC<Props> = ({
 										</div>
 									))}
 								</div>
+								{isBiomatcha && (
+									<p className="text-xs text-gray-500">
+										{SEGMENTATION_METHODS.biomatcha.label} requires square pixels, so dy is the same as dx.
+										{' '}If your pixels are not square, use {SEGMENTATION_METHODS.gong.label}, which accepts different values for dx and dy.
+									</p>
+								)}
 							</div>
 
 							{/* ── Step 3: Segmentation parameters ── */}
