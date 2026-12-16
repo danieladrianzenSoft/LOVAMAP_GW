@@ -685,6 +685,8 @@ namespace Services.Services
                 Warnings = job.Warnings,
                 Coverage = job.Coverage,
                 Purity = job.Purity,
+                BiomatchaVersion = job.BiomatchaVersion,
+                BiomatchaCodeVersion = job.BiomatchaCodeVersion,
                 CancelRequested = job.CancelRequestedAt != null
             };
 

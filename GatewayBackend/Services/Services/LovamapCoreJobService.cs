@@ -402,6 +402,15 @@ namespace Services.Services
 				}
 			}
 
+			// Not only when the status changes: core may learn the version while the job is already running, and
+			// the job should keep it even if core loses the job later.
+			var (version, codeVersion) = (coreJob.BiomatchaVersion ?? job.BiomatchaVersion, coreJob.BiomatchaCodeVersion ?? job.BiomatchaCodeVersion);
+			if (version != job.BiomatchaVersion || codeVersion != job.BiomatchaCodeVersion)
+			{
+				(job.BiomatchaVersion, job.BiomatchaCodeVersion) = (version, codeVersion);
+				await _context.SaveChangesAsync();
+			}
+
 			var coreStatus = (JobStatus)coreJob.Status;
 			_logger.LogDebug("Job {JobId}: Core status int={CoreStatusInt} enum={CoreStatus}, GW status={GwStatus}",
 				jobId, coreJob.Status, coreStatus, job.Status);

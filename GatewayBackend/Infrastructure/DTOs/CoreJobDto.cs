@@ -24,6 +24,8 @@ namespace Infrastructure.DTOs
 		public List<string>? Warnings { get; set; }
 		public double? Coverage { get; set; }
 		public double? Purity { get; set; }
+		public string? BiomatchaVersion { get; set; }
+		public string? BiomatchaCodeVersion { get; set; }
 	}
 }
 

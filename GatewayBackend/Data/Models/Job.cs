@@ -39,6 +39,11 @@ namespace Data.Models
 		public List<string>? Warnings { get; set; } // to show to the user: a completed job can still be a poor segmentation
 		public double? Coverage { get; set; } // 0 to 1. Null: not available, not 0
 		public double? Purity { get; set; }   // 0 to 1. Null: not available, not 0
+		/// <summary>
+		/// What the job ran with, e.g. "0.2.0", and its git commit. Null: not known. Newer versions may be deployed since.
+		/// </summary>
+		public string? BiomatchaVersion { get; set; }
+		public string? BiomatchaCodeVersion { get; set; }
 		/// <summary>The user cancelled the job, but core has not given the final status yet.</summary>
 		public DateTime? CancelRequestedAt { get; set; }
 		public virtual ICollection<GlobalDescriptor> GlobalDescriptors { get; set; } = new List<GlobalDescriptor>();

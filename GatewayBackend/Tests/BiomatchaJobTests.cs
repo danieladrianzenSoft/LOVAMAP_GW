@@ -381,6 +381,65 @@ public class BiomatchaJobTests : IDisposable
         Assert.Single(Core.SubmissionsOf($"{id}"));
     }
 
+    // ---- Versions ------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(2, JobStatus.Completed), InlineData(3, JobStatus.Failed), InlineData(4, JobStatus.Stopped)]
+    public async Task A_finished_job_keeps_the_version_it_ran_with(int coreStatus, JobStatus expected)
+    {
+        var (user, id) = await RunningJobAsync();
+        Core.Update($"{id}", j => (j["status"], j["biomatchaVersion"], j["biomatchaCodeVersion"]) = (coreStatus, "0.2.0", "abc1234"));
+        await _gateway.WaitForJobAsync(id, j => j.Status == expected);
+        Core.Info["version"] = "0.3.0"; // deployed later
+
+        var job = await user.Http.GetFromJsonAsync<JsonElement>($"api/jobs/{id}");
+        var listed = (await user.Http.GetFromJsonAsync<JsonElement>("api/jobs/me")).GetProperty("data")[0];
+
+        Assert.All([job, listed], j => Assert.Equal(("0.2.0", "abc1234"),
+            (j.GetProperty("biomatchaVersion").GetString(), j.GetProperty("biomatchaCodeVersion").GetString())));
+    }
+
+    [Fact]
+    public async Task A_version_that_arrives_while_the_job_is_running_is_kept()
+    {
+        var (_, id) = await RunningJobAsync();
+        Core.Update($"{id}", j => (j["biomatchaVersion"], j["biomatchaCodeVersion"]) = ("0.2.0", "abc1234"));
+        var job = await _gateway.WaitForJobAsync(id, j => j.BiomatchaVersion != null);
+        Assert.Equal(JobStatus.Running, job.Status);
+
+        Core.Update($"{id}", j => (j["status"], j["biomatchaVersion"], j["biomatchaCodeVersion"]) = (3, null, null));
+        job = await _gateway.WaitForJobAsync(id, j => j.Status == JobStatus.Failed);
+        Assert.Equal(("0.2.0", "abc1234"), (job.BiomatchaVersion, job.BiomatchaCodeVersion));
+    }
+
+    [Fact]
+    public async Task A_job_without_a_version_does_not_get_the_deployed_one()
+    {
+        Core.Info["version"] = "0.3.0";
+        var (user, id) = await RunningJobAsync();
+        Core.Update($"{id}", j => j["status"] = 2);
+        await _gateway.WaitForJobAsync(id, j => j.Status == JobStatus.Completed);
+
+        var job = await user.Http.GetFromJsonAsync<JsonElement>($"api/jobs/{id}");
+
+        Assert.Equal(JsonValueKind.Null, job.GetProperty("biomatchaVersion").ValueKind);
+        Assert.Equal(JsonValueKind.Null, job.GetProperty("biomatchaCodeVersion").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("""{"modalConfigured":true,"version":"0.2.0"}""")]
+    [InlineData("""{"modalConfigured":true,"version":null}""")]
+    [InlineData("""{"modalConfigured":true}""")]
+    public async Task The_deployed_version_is_passed_on_as_core_gives_it(string biomatcha)
+    {
+        Core.Info = System.Text.Json.Nodes.JsonNode.Parse(biomatcha)!.AsObject();
+        var user = await _gateway.UserAsync();
+
+        var versions = await user.Http.GetFromJsonAsync<JsonElement>("api/jobs/tool-versions");
+
+        Assert.Equal(biomatcha, versions.GetProperty("biomatcha").GetRawText());
+    }
+
     [Fact]
     public async Task Users_see_their_own_gpu_time()
     {

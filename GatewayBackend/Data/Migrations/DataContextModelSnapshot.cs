@@ -430,6 +430,12 @@ namespace Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BiomatchaCodeVersion")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BiomatchaVersion")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("CancelRequestedAt")
                         .HasColumnType("timestamp with time zone");
 

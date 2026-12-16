@@ -42,6 +42,9 @@ public sealed class FakeCore : IAsyncDisposable
     /// <summary>Replaces the normal answer to POST /jobs/{jobId}/cancel.</summary>
     public Func<string, IResult>? OnCancel { get; set; }
 
+    /// <summary>The "biomatcha" part of GET /info.</summary>
+    public JsonObject Info { get; set; } = new() { ["modalConfigured"] = true };
+
     /// <summary>User IDs whose GPU time was asked for.</summary>
     public ConcurrentQueue<string> UsageAsked { get; } = new();
 
@@ -55,7 +58,8 @@ public sealed class FakeCore : IAsyncDisposable
     public static IResult Error(int status, string code, string message) =>
         Results.Json(new { error = code, message }, statusCode: status);
 
-    public void Reset() => (BeforeAccept, BeforeAnswer, OnCancel) = (null, null, null);
+    public void Reset() => (BeforeAccept, BeforeAnswer, OnCancel, Info) =
+        (null, null, null, new() { ["modalConfigured"] = true });
 
     public IEnumerable<Submission> SubmissionsOf(string jobId) => Submissions.Where(s => s.JobId == jobId);
 
@@ -110,6 +114,12 @@ public sealed class FakeCore : IAsyncDisposable
             if (BeforeAnswer != null) await BeforeAnswer(submission);
             return Results.Text(job.ToJsonString(), "application/json", statusCode: 201);
         });
+
+        _app.MapGet("/info", () => Results.Text(new JsonObject
+        {
+            ["lovamap"] = "v1.0.0", ["segmentationWorkflows"] = "0.0.25", ["particleSegmentation"] = "0.0.6",
+            ["biomatcha"] = Info.DeepClone(),
+        }.ToJsonString(), "application/json"));
 
         _app.MapGet("/users/me/compute-usage", (string endUserId) =>
         {
