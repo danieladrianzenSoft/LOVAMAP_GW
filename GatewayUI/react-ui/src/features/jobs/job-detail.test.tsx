@@ -88,3 +88,16 @@ test('cancelling a BioMATCHA job stays on the page', async () => {
 	expect(onJobChanged).toHaveBeenCalled();
 	expect(onBack).not.toHaveBeenCalled();
 });
+
+test.each(['Completed', 'Failed', 'Stopped'])('a %s job shows the version it ran with', async (status) => {
+	await show({ status, biomatchaVersion: '0.2.0', biomatchaCodeVersion: 'abc1234' });
+	expect(screen.getByText('Cellpose AI 0.2.0')).toHaveAttribute('title', 'Commit abc1234');
+});
+
+test('a job without a version does not mention it', async () => {
+	store.jobStore.toolVersions = { biomatcha: { modalConfigured: true, version: '0.3.0' } } as any;
+	await show({ biomatchaVersion: null, biomatchaCodeVersion: null });
+	expect(screen.getByText('Cellpose AI')).not.toHaveAttribute('title');
+	expect(page()).not.toContain('0.3.0');
+	expect(page()).not.toMatch(/unknown/i);
+});

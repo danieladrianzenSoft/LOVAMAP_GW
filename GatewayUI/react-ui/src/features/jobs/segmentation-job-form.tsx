@@ -14,6 +14,7 @@ interface Props {
 	onSubmit: (job: SegmentationJob | BiomatchaJob) => Promise<boolean>;
 	biomatchaAvailable?: boolean;
 	gongVersion?: string | null;
+	biomatchaVersion?: string | null;
 	/** Undefined while loading, null if it could not be loaded. */
 	gpuUsage?: GpuUsage | null;
 }
@@ -39,7 +40,7 @@ const formatLimit = (mb: number): string => mb >= 1000 ? `${Math.floor(mb / 1000
 const DEFAULT_MAX_FILE_SIZE_MB = { gong: 500, biomatcha: 1024 };
 
 const SegmentationJobForm: React.FC<Props> = ({
-	onSubmit, biomatchaAvailable = false, gongVersion, gpuUsage,
+	onSubmit, biomatchaAvailable = false, gongVersion, biomatchaVersion, gpuUsage,
 }) => {
 	const [method, setMethod] = useState<SegmentationMethod>('gong');
 	const isBiomatcha = method === 'biomatcha';
@@ -194,7 +195,7 @@ const SegmentationJobForm: React.FC<Props> = ({
 								<span className="space-y-1">
 									<span className="block">
 										<span className="font-medium text-gray-800">{SEGMENTATION_METHODS[m].label}</span>
-										{m === 'gong' && <VersionBadge version={gongVersion} />}
+										<VersionBadge version={m === 'gong' ? gongVersion : biomatchaVersion} />
 									</span>
 									<span className="block text-gray-500">
 										{SEGMENTATION_METHODS[m].description} Up to {formatLimit(maxFileSizesMb[m])}.

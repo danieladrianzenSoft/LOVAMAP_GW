@@ -45,6 +45,8 @@ export interface JobDetailed {
 	warnings?: string[] | null;
 	coverage?: number | null; // null: not available, not 0
 	purity?: number | null; // null: not available, not 0
+	biomatchaVersion?: string | null; // what this job ran with, not what is deployed now
+	biomatchaCodeVersion?: string | null; // git commit
 	cancelRequested?: boolean;
 	creatorId?: string;
 	creatorEmail?: string;
@@ -126,7 +128,8 @@ export interface ToolVersions {
 	lovamap: string | null;
 	segmentationWorkflows: string | null;
 	particleSegmentation: string | null;
-	biomatcha?: { modalConfigured: boolean } | null;
+	/** The version is null or missing while core does not know it. Only modalConfigured decides whether the method is offered. */
+	biomatcha?: { modalConfigured: boolean; version?: string | null } | null;
 }
 
 export interface PreviewInfo {

@@ -74,6 +74,7 @@ const RunSegmentation: React.FC<RunSegmentationProps> = ({ onJobSubmitted }) => 
 				onSubmit={handleSubmit}
 				biomatchaAvailable={biomatchaAvailable}
 				gongVersion={jobStore.toolVersions?.particleSegmentation}
+				biomatchaVersion={jobStore.toolVersions?.biomatcha?.version}
 				gpuUsage={gpuUsage}
 			/>
 		</div>

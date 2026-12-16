@@ -245,6 +245,7 @@ const JobDetailView: React.FC<{ jobs: JobForList[]; onDownloadResults: (jobId: s
 	}, [resolvedId, jobStore]);
 
 	useEffect(() => { refresh(); }, [refresh]);
+	useEffect(() => { jobStore.loadToolVersions(); }, [jobStore]);
 
 	// Keep the page up to date until the job has its final status
 	const isActive = fullJob?.status === 'Pending' || fullJob?.status === 'Running';

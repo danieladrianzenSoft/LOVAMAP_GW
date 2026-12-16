@@ -4,7 +4,7 @@ import agent from "../api/agent";
 import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
 import { store } from "./store";
 import environment from "../environments/environment";
-import { formatResetDate } from "../helpers/segmentationMethods";
+import { formatResetDate, isBiomatchaAvailable } from "../helpers/segmentationMethods";
 
 /** The server answered that it did not accept the job. With any other error, the job may exist. */
 export class SubmissionRefused extends Error {}
@@ -48,12 +48,20 @@ export default class JobStore {
 		this.filterSearch = '';
 	};
 
-	loadToolVersions = async () => {
-		if (this.toolVersions) return;
-		const versions = await agent.Jobs.getToolVersions();
-		runInAction(() => {
-			this.toolVersions = versions;
-		});
+	private toolVersionsRequest: Promise<void> | null = null;
+
+	/** Asks core once, and again at later calls only while something is missing. */
+	loadToolVersions = (): Promise<void> => {
+		const isVersionMissing = isBiomatchaAvailable(this.toolVersions) && !this.toolVersions?.biomatcha?.version;
+		if (this.toolVersions && !isVersionMissing) return Promise.resolve();
+
+		// Several components ask when a page opens
+		this.toolVersionsRequest ??= agent.Jobs.getToolVersions()
+			.then((versions) => runInAction(() => {
+				if (versions) this.toolVersions = versions;
+			}))
+			.finally(() => { this.toolVersionsRequest = null; });
+		return this.toolVersionsRequest;
 	};
 
 	startConnection = () => {

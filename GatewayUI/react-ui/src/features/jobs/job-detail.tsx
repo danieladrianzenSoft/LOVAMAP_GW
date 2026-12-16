@@ -604,7 +604,13 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
           {job.segmentationMethod && (
             <Row
               label="Method"
-              value={SEGMENTATION_METHODS[job.segmentationMethod].label}
+              value={
+                // The job's own version. The deployed one may be newer.
+                <span title={job.biomatchaCodeVersion ? `Commit ${job.biomatchaCodeVersion}` : undefined}>
+                  {SEGMENTATION_METHODS[job.segmentationMethod].label}
+                  {job.biomatchaVersion && ` ${job.biomatchaVersion}`}
+                </span>
+              }
             />
           )}
           {job.fileName && <Row label="File" value={job.fileName} />}

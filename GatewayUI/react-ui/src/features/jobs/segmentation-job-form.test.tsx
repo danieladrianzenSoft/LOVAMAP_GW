@@ -138,3 +138,15 @@ test('a large image gives a warning, but can be submitted', async () => {
 	await submit();
 	expect(onSubmit).toHaveBeenCalledTimes(1);
 });
+
+test('the deployed version is shown on Cellpose AI', async () => {
+	await show({}, 100, { gongVersion: '0.0.6', biomatchaVersion: '0.2.0' });
+	expect(screen.getByRole('radio', { name: /Cellpose AI\s*0\.2\.0/ })).toBeInTheDocument();
+	expect(screen.getByRole('radio', { name: /Watershed\s*0\.0\.6/ })).toBeInTheDocument();
+});
+
+test.each([null, undefined])('Cellpose AI is offered without a badge if its version is %s', async (biomatchaVersion) => {
+	await show({}, 100, { biomatchaVersion });
+	expect(screen.getByText('Cellpose AI').parentElement).toHaveTextContent(/^Cellpose AI$/);
+	expect(document.body.textContent).not.toMatch(/unknown/i);
+});
