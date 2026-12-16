@@ -67,7 +67,7 @@ const Choice = <T extends string | number>({ name, label, options, value, onChan
 			<label
 				key={option.value}
 				className={`cursor-pointer rounded px-4 py-1.5 transition-colors focus-within:ring-2 focus-within:ring-link-100 ${
-					value === option.value ? 'bg-primary-700 text-white' : 'text-gray-600 hover:text-gray-900'
+					value === option.value ? 'bg-link-200 text-white' : 'text-gray-600 hover:text-gray-900'
 				}`}
 			>
 				<input
@@ -226,7 +226,7 @@ const SegmentationJobForm: React.FC<Props> = ({
 									value={m}
 									checked={method === m}
 									onChange={() => setMethod(m)}
-									className="mt-0.5 h-4 w-4 accent-primary-700"
+									className="mt-0.5 h-4 w-4 accent-link-200"
 								/>
 								<span className="space-y-1">
 									<span className="block">
@@ -255,19 +255,20 @@ const SegmentationJobForm: React.FC<Props> = ({
 			<FormRow label="Image">
 				{!file ? (
 					<>
+						<p>
+							<span className="font-medium">Requirements:</span>
+							{' '}{isBiomatcha ? 'single-channel 3D stack with square pixels' : 'binarized, single-channel 3D stack'},
+							{' '}.tif, up to {formatLimit(maxFileSizeMb)}
+						</p>
 						<div
 							{...getRootProps()}
 							className={`cursor-pointer rounded-md border border-dashed px-6 py-10 text-center text-gray-500 transition-colors ${
-								isDragActive ? 'border-primary-700 bg-gray-50' : 'border-gray-300 hover:border-gray-400'
+								isDragActive ? 'border-link-200 bg-gray-50' : 'border-gray-300 hover:border-gray-400'
 							}`}
 						>
 							<input {...getInputProps()} />
 							Drop a .tif file here, or click to select one
 						</div>
-						<Note>
-							{isBiomatcha ? 'Single-channel 3D stack with square pixels' : 'Binarized, single-channel 3D stack'},
-							{' '}up to {formatLimit(maxFileSizeMb)}.
-						</Note>
 					</>
 				) : (
 					<>
