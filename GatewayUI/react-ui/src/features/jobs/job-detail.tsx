@@ -812,7 +812,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                   {outputs.map(({ name, displayName, size }) => (
                     <li key={name}>
                       <button
-                        className="inline-flex items-center gap-2 text-left text-link-100 hover:underline disabled:opacity-50"
+                        className="inline-flex items-center gap-2 text-left hover:underline disabled:opacity-50"
                         disabled={outputDownloading != null}
                         onClick={async () => {
                           setOutputDownloading(name);
@@ -822,7 +822,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                           else toast.error('The file could not be downloaded.');
                         }}
                       >
-                        {outputDownloading === name ? <FaSpinner className="animate-spin w-3 h-3" /> : <FaDownload className="w-3 h-3" />}
+                        {outputDownloading === name ? <FaSpinner className="animate-spin w-3 h-3 shrink-0 text-link-100" /> : <FaDownload className="w-3 h-3 shrink-0 text-link-100" />}
                         {displayName}
                       </button>
                       <span className="text-gray-400"> {formatSize(size)}</span>
