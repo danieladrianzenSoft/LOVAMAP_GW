@@ -50,7 +50,6 @@ test('Cellpose AI keeps the values, and sends no dy', async () => {
 	expect(screen.getByLabelText(/^dy/)).toBeInTheDocument();
 	choose(/Cellpose AI/);
 	expect(screen.queryByLabelText(/^dy/)).not.toBeInTheDocument();
-	expect(screen.getByText(/requires square pixels, so dy is the same as dx/)).toBeInTheDocument();
 	expect(screen.getByText(/Limit: 5 h per user per month, 1 h per run\. Failed runs also count/)).toBeInTheDocument();
 	await submit();
 	expect(onSubmit).toHaveBeenCalledWith({
@@ -149,4 +148,29 @@ test.each([null, undefined])('Cellpose AI is offered without a badge if its vers
 	await show({}, 100, { biomatchaVersion });
 	expect(screen.getByText('Cellpose AI').parentElement).toHaveTextContent(/^Cellpose AI$/);
 	expect(document.body.textContent).not.toMatch(/unknown/i);
+});
+
+test('square pixels are explained where dx has to be typed in', async () => {
+	await show({ dx: null, dy: null });
+	expect(screen.getByText(/does not contain dx and dy\./)).toBeInTheDocument();
+	choose(/Cellpose AI/);
+	expect(screen.getByText(/does not contain dx\./)).toBeInTheDocument();
+	expect(screen.getByText(/requires square pixels, so dy is the same as dx/)).toBeInTheDocument();
+});
+
+test('dark particles and high resolution are sent', async () => {
+	const { onSubmit } = await show();
+	setDiameter('80');
+	choose(/^Dark/);
+	choose(/^High/);
+	await submit();
+	expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ fluorescentLabel: 0, resolution: 'high' }));
+});
+
+test.each(['', '0', '-5'])('a diameter of "%s" is not submitted, and the form says why', async (value) => {
+	const { onSubmit } = await show();
+	setDiameter(value);
+	await submit();
+	expect(onSubmit).not.toHaveBeenCalled();
+	expect(screen.getByText(/Please enter the diameter/)).toBeInTheDocument();
 });

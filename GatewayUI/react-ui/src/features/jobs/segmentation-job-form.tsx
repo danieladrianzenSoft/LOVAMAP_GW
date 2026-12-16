@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { FaSpinner, FaCheckCircle, FaExclamationTriangle, FaTimes } from 'react-icons/fa';
+import { FaSpinner } from 'react-icons/fa';
 import { extractTifMetadata, TifMetadata } from '../../app/helpers/tifMetadata';
 import { BiomatchaJob, GpuUsage, SegmentationJob, SegmentationMethod } from '../../app/models/job';
 import {
@@ -39,6 +39,55 @@ const formatLimit = (mb: number): string => mb >= 1000 ? `${Math.floor(mb / 1000
 /** Fallback if the config endpoint is unreachable */
 const DEFAULT_MAX_FILE_SIZE_MB = { gong: 500, biomatcha: 1024 };
 
+/** One line of the form: label on the left, or above on small screens. */
+const FormRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+	<div className="px-6 py-5 md:grid md:grid-cols-[8rem_1fr] md:gap-6">
+		<div className="mb-2 text-sm font-medium text-gray-700 md:mb-0">{label}</div>
+		<div className="min-w-0 space-y-2 text-sm text-gray-700">{children}</div>
+	</div>
+);
+
+/** Gray for information. Color only if the user should do something. */
+const Note: React.FC<{ tone?: 'info' | 'warning' | 'error'; children: React.ReactNode }> = ({ tone = 'info', children }) => (
+	<p className={`text-xs ${{ info: 'text-gray-500', warning: 'text-amber-700', error: 'text-red-600' }[tone]}`}>{children}</p>
+);
+
+interface ChoiceProps<T extends string | number> {
+	name: string;
+	label: string;
+	options: { value: T; label: string }[];
+	value: T;
+	onChange: (value: T) => void;
+}
+
+/** Radio buttons that look like one control. */
+const Choice = <T extends string | number>({ name, label, options, value, onChange }: ChoiceProps<T>) => (
+	<div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-gray-300 p-0.5">
+		{options.map((option) => (
+			<label
+				key={option.value}
+				className={`cursor-pointer rounded px-4 py-1.5 transition-colors focus-within:ring-2 focus-within:ring-link-100 ${
+					value === option.value ? 'bg-primary-700 text-white' : 'text-gray-600 hover:text-gray-900'
+				}`}
+			>
+				<input
+					type="radio"
+					name={name}
+					checked={value === option.value}
+					onChange={() => onChange(option.value)}
+					className="sr-only"
+				/>
+				{option.label}
+			</label>
+		))}
+	</div>
+);
+
+const inputClass = (isInvalid: boolean): string =>
+	`w-32 rounded-md border bg-white px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-link-100 ${
+		isInvalid ? 'border-red-400' : 'border-gray-300'
+	}`;
+
 const SegmentationJobForm: React.FC<Props> = ({
 	onSubmit, biomatchaAvailable = false, gongVersion, biomatchaVersion, gpuUsage,
 }) => {
@@ -59,7 +108,6 @@ const SegmentationJobForm: React.FC<Props> = ({
 	const [resolution, setResolution] = useState<'normal' | 'high'>('normal');
 	const [submitAttempted, setSubmitAttempted] = useState(false);
 
-	const fileInputRef = useRef<HTMLInputElement>(null);
 	const submittingRef = useRef(false); // also stops a second click before the button is disabled
 	const lastSubmission = useRef<{ file: File; settings: string; id: string } | null>(null);
 
@@ -108,11 +156,6 @@ const SegmentationJobForm: React.FC<Props> = ({
 		multiple: false,
 	});
 
-	const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const f = e.target.files?.[0];
-		if (f) handleFile(f);
-	};
-
 	const handleClear = () => {
 		setFile(null);
 		setMetadata(null);
@@ -157,47 +200,40 @@ const SegmentationJobForm: React.FC<Props> = ({
 	const hasPixelShapeError = isBiomatcha && metadata != null && !hasSquarePixels(metadata.dx, metadata.dy);
 	const mayTakeTooLong = isBiomatcha && metadata?.voxels != null && metadata.voxels > BIOMATCHA_VOXEL_WARNING;
 	const diameter = parsePositive(diameterUm);
-	const missingDimensions = !dx || !dz || (!isBiomatcha && !dy);
-	const canSubmit = file && !fileSizeError && diameterUm && !missingDimensions && !isExtracting && !isSubmitting
+	const missingDimensions = parsePositive(dx) == null || parsePositive(dz) == null || (!isBiomatcha && parsePositive(dy) == null);
+	const canSubmit = file && !fileSizeError && diameter != null && !missingDimensions && !isExtracting && !isSubmitting
 		&& !hasChannelError && !hasPixelShapeError;
 
-	// Helpers for the metadata summary
-	const dxFromMeta = metadata?.dx != null;
-	const dyFromMeta = metadata?.dy != null || (isBiomatcha && dxFromMeta); // square pixels: only dx is needed
-	const dzFromMeta = metadata?.dz != null;
-	const allDimsFromMeta = dxFromMeta && dyFromMeta && dzFromMeta;
-	const noDimsFromMeta = metadata?.dx == null && metadata?.dy == null && metadata?.dz == null;
-	const missingFromMeta = [
-		...(!dxFromMeta ? ['dx'] : []),
-		...(!dyFromMeta && !isBiomatcha ? ['dy'] : []),
-		...(!dzFromMeta ? ['dz'] : []),
+	const dimensions = [
+		{ key: 'dx', label: isBiomatcha ? 'dx (pixel size)' : 'dx (pixel width)', value: dx, setter: setDx, fromFile: metadata?.dx != null },
+		// Cellpose AI needs square pixels, so dx is enough
+		...(isBiomatcha ? [] : [{ key: 'dy', label: 'dy (pixel height)', value: dy, setter: setDy, fromFile: metadata?.dy != null }]),
+		{ key: 'dz', label: 'dz (between slices)', value: dz, setter: setDz, fromFile: metadata?.dz != null },
 	];
+	const notInFile = dimensions.filter((d) => !d.fromFile).map((d) => d.key);
 
 	return (
-		<div className="space-y-6">
-			{/* ── Method ── */}
+		<div className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
 			{biomatchaAvailable && (
-				<fieldset disabled={isSubmitting}>
-					<legend className="text-sm font-medium text-gray-700 mb-2">Segmentation method</legend>
-					<div className="grid gap-3 md:grid-cols-2">
+				<FormRow label="Method">
+					<fieldset disabled={isSubmitting} className="grid gap-4 md:grid-cols-2">
+						<legend className="sr-only">Segmentation method</legend>
 						{(['gong', 'biomatcha'] as const).map((m) => (
-							<label key={m} className={`flex items-start gap-3 p-4 border rounded-lg cursor-pointer transition-colors text-sm ${
-								method === m ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
-							}`}>
+							<label key={m} className="flex cursor-pointer items-start gap-3">
 								<input
 									type="radio"
 									name="segmentationMethod"
 									value={m}
 									checked={method === m}
 									onChange={() => setMethod(m)}
-									className="mt-0.5 text-blue-600"
+									className="mt-0.5 h-4 w-4 accent-primary-700"
 								/>
 								<span className="space-y-1">
 									<span className="block">
 										<span className="font-medium text-gray-800">{SEGMENTATION_METHODS[m].label}</span>
 										<VersionBadge version={m === 'gong' ? gongVersion : biomatchaVersion} />
 									</span>
-									<span className="block text-gray-500">
+									<span className="block text-xs text-gray-500">
 										{SEGMENTATION_METHODS[m].description} Up to {formatLimit(maxFileSizesMb[m])}.
 									</span>
 									{m === 'biomatcha' && gpuUsage && (
@@ -206,352 +242,184 @@ const SegmentationJobForm: React.FC<Props> = ({
 										</span>
 									)}
 									{m === 'biomatcha' && gpuUsage === null && (
-										<span className="block text-xs text-gray-400">Your remaining time could not be loaded</span>
+										<span className="block text-xs text-gray-500">Your remaining time could not be loaded</span>
 									)}
 								</span>
 							</label>
 						))}
-					</div>
-					{isBiomatcha && (
-						<p className="text-xs text-gray-500 mt-2">
-							{formatLimits(gpuUsage)} Failed runs also count towards your monthly limit.
-						</p>
-					)}
-				</fieldset>
+					</fieldset>
+					{isBiomatcha && <Note>{formatLimits(gpuUsage)} Failed runs also count towards your monthly limit.</Note>}
+				</FormRow>
 			)}
 
-			{/* ── Step 1: File Upload ── */}
-			{!file ? (
-				<div className="space-y-4">
-					{/* Requirements info box */}
-					<div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-						<div className="text-sm text-gray-600 space-y-2">
-							<p className="font-medium text-gray-700">Image requirements</p>
-							<ul className="list-disc list-inside space-y-1 text-gray-500">
-								<li><strong>Format:</strong> .tif or .tiff (3D image stack with multiple z-slices)</li>
-								<li><strong>Channels:</strong> single-channel only</li>
-								{isBiomatcha
-									? <li><strong>Pixels:</strong> square (dx equals dy)</li>
-									: <li><strong>Binarization:</strong> image should be binarized (black & white) — if not, the server will attempt to verify</li>}
-								<li><strong>Max file size:</strong> {formatLimit(maxFileSizeMb)}</li>
-							</ul>
-							<p className="text-gray-400 text-xs pt-1">
-								Voxel dimensions ({isBiomatcha ? 'dx, dz' : 'dx, dy, dz'}) will be read from the file metadata when available. If any values are missing, you will be prompted to enter them manually.
-							</p>
-						</div>
-					</div>
-
-					{/* Dropzone */}
-					<div
-						{...getRootProps()}
-						className={`border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-colors ${
-							isDragActive ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
-						}`}
-					>
-						<input {...getInputProps()} />
-						<p className="text-gray-500">
-							Drag & drop a <strong>.tif</strong> file here, or click to select
-						</p>
-					</div>
-					<input
-						ref={fileInputRef}
-						type="file"
-						accept=".tif,.tiff"
-						onChange={handleFileInput}
-						className="hidden"
-					/>
-				</div>
-			) : (
-				<div className="space-y-6">
-					{/* ── File header ── */}
-					<div className="flex items-center justify-between">
-						<div className="flex items-center gap-2">
-							<span className="font-medium text-gray-700">{file.name}</span>
-							<span className={`text-xs ${fileSizeError ? 'text-red-500 font-medium' : 'text-gray-400'}`}>
-								({(file.size / (1024 * 1024)).toFixed(1)} MB)
-							</span>
-						</div>
-						<button
-							type="button"
-							className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
-							onClick={handleClear}
-							disabled={isSubmitting}
+			<FormRow label="Image">
+				{!file ? (
+					<>
+						<div
+							{...getRootProps()}
+							className={`cursor-pointer rounded-md border border-dashed px-6 py-10 text-center text-gray-500 transition-colors ${
+								isDragActive ? 'border-primary-700 bg-gray-50' : 'border-gray-300 hover:border-gray-400'
+							}`}
 						>
-							<FaTimes className="w-3 h-3" /> Change file
-						</button>
-					</div>
-
-					{/* ── File too large error ── */}
-					{fileSizeError && (
-						<div className="rounded-lg border border-red-200 bg-red-50 p-4 flex gap-2.5 items-start">
-							<FaExclamationTriangle className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
-							<div className="text-sm text-red-700 space-y-1">
-								<p className="font-medium">File too large</p>
-								<p>
-									This file is {(file.size / (1024 * 1024)).toFixed(0)} MB, which exceeds
-									the server limit of {formatLimit(maxFileSizeMb)}. You can try compressing the TIF
-									(e.g. LZW compression in ImageJ/Fiji), cropping the volume, or
-									downsampling to reduce the file size.
-								</p>
-							</div>
+							<input {...getInputProps()} />
+							Drop a .tif file here, or click to select one
 						</div>
-					)}
-
-					{/* ── Extracting spinner ── */}
-					{isExtracting && (
-						<div className="flex items-center gap-2 text-sm text-gray-500 py-4">
-							<FaSpinner className="animate-spin" /> Reading file metadata...
+						<Note>
+							{isBiomatcha ? 'Single-channel 3D stack with square pixels' : 'Binarized, single-channel 3D stack'},
+							{' '}up to {formatLimit(maxFileSizeMb)}.
+						</Note>
+					</>
+				) : (
+					<>
+						<div className="flex items-baseline justify-between gap-4">
+							<div className="min-w-0 break-words">
+								{file.name}
+								<span className="text-gray-500">
+									{' '}· {(file.size / 1_000_000).toFixed(1)} MB
+									{metadata?.channels === 1 && ' · single-channel'}
+									{metadata?.isBinary && ' · binarized'}
+								</span>
+							</div>
+							<button
+								type="button"
+								className="shrink-0 text-gray-500 underline hover:text-gray-800 disabled:opacity-50"
+								onClick={handleClear}
+								disabled={isSubmitting}
+							>
+								Change
+							</button>
 						</div>
-					)}
+						{isExtracting && (
+							<p className="flex items-center gap-2 text-xs text-gray-500"><FaSpinner className="animate-spin" /> Reading the file...</p>
+						)}
+						{!isExtracting && !metadata && <Note tone="error">This file could not be read. Please choose another one.</Note>}
+						{fileSizeError && (
+							<Note tone="error">
+								This file is larger than the server limit of {formatLimit(maxFileSizeMb)}. Try compressing the TIF
+								(for example with LZW in ImageJ/Fiji), cropping it, or downsampling it.
+							</Note>
+						)}
+						{hasChannelError && (
+							<Note tone="error">This file has {metadata.channels} channels, but must have exactly one. Please extract the particle channel first.</Note>
+						)}
+						{!isBiomatcha && metadata?.isBinary === false && !hasChannelError && !fileSizeError && (
+							<Note tone="warning">We could not tell whether this image is binarized. It will be checked after you submit.</Note>
+						)}
+						{mayTakeTooLong && !fileSizeError && (
+							<Note tone="warning">
+								This image is large ({Math.round(metadata.voxels! / 1_000_000)} million voxels), so the run may not finish
+								within the 1-hour limit. Consider cropping or downsampling it first.
+							</Note>
+						)}
+					</>
+				)}
+			</FormRow>
 
-					{/* ── Step 2: Metadata summary ── */}
-					{metadata && !isExtracting && !fileSizeError && (
-						<div className="space-y-6">
-							{/* File checks */}
-							<div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
-								<div className="text-sm font-medium text-gray-700">File Checks</div>
-								<div className="flex flex-wrap gap-2">
-									<span className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full ${
-										metadata.channels === 1
-											? 'bg-green-100 text-green-700'
-											: 'bg-red-100 text-red-700'
-									}`}>
-										{metadata.channels === 1
-											? <><FaCheckCircle /> Single-channel</>
-											: <><FaExclamationTriangle /> {metadata.channels} channels — must be 1</>
-										}
-									</span>
-									{!isBiomatcha && <span className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full ${
-										metadata.isBinary
-											? 'bg-green-100 text-green-700'
-											: 'bg-yellow-100 text-yellow-700'
-									}`}>
-										{metadata.isBinary
-											? <><FaCheckCircle /> Binarized</>
-											: <><FaExclamationTriangle /> Binarization unconfirmed — will be verified on submission</>
-										}
-									</span>}
-								</div>
-
-								{metadata.channels !== 1 && (
-									<div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2.5">
-										This file has {metadata.channels} channels. Particle segmentation requires a single-channel {isBiomatcha ? '' : 'binarized '}image. Please preprocess your image and try again.
-									</div>
-								)}
-							</div>
-
-							{hasPixelShapeError && (
-								<div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2.5">
-									The pixels of this image are not square (dx = {metadata.dx} µm, dy = {metadata.dy} µm).
-									{' '}{SEGMENTATION_METHODS.biomatcha.label} needs square pixels. Please resample the image, or use {SEGMENTATION_METHODS.gong.label}.
-								</div>
-							)}
-
-							{mayTakeTooLong && (
-								<div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 flex gap-2 items-start">
-									<FaExclamationTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-									<span>
-										This image is large ({Math.round(metadata.voxels! / 1_000_000)} million voxels), so the run may not finish
-										within the 1-hour limit. Consider cropping or downsampling it first.
-									</span>
-								</div>
-							)}
-
-							{/* Voxel dimensions summary */}
-							<div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
-								<div className="text-sm font-medium text-gray-700">Voxel Dimensions</div>
-
-								{allDimsFromMeta && (
-									<div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg p-3 flex gap-2 items-start">
-										<FaCheckCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-										<span>All voxel dimensions were successfully extracted from the file metadata. Please confirm the values below are correct.</span>
-									</div>
-								)}
-
-								{!allDimsFromMeta && !noDimsFromMeta && (
-									<div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 flex gap-2 items-start">
-										<FaExclamationTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-										<span>
-											<strong>{missingFromMeta.join(', ')}</strong> could not be extracted from the file metadata.
-											{' '}Please enter {missingFromMeta.length === 1 ? 'this value' : 'these values'} manually.
-										</span>
-									</div>
-								)}
-
-								{noDimsFromMeta && (
-									<div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 flex gap-2 items-start">
-										<FaExclamationTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-										<span>
-											No voxel dimensions could be extracted from the file metadata. Please enter {isBiomatcha ? 'dx and dz' : 'dx, dy, and dz'} manually.
-										</span>
-									</div>
-								)}
-
-								{/* Per-dimension status + input */}
-								{submitAttempted && missingDimensions && (
-									<div className="text-sm text-red-600">
-										All voxel dimensions are required to run segmentation.
-									</div>
-								)}
-								<div className={`grid gap-4 ${isBiomatcha ? 'grid-cols-2' : 'grid-cols-3'}`}>
-									{([
-										{ key: 'dx', label: isBiomatcha ? 'dx (pixel size)' : 'dx (pixel width)', value: dx, setter: setDx, fromMeta: dxFromMeta, placeholder: 'e.g. 0.5' },
-										{ key: 'dy', label: 'dy (pixel height)', value: dy, setter: setDy, fromMeta: dyFromMeta, placeholder: 'e.g. 0.5' },
-										{ key: 'dz', label: 'dz (z-spacing)', value: dz, setter: setDz, fromMeta: dzFromMeta, placeholder: 'e.g. 1.0' },
-									] as const).filter(({ key }) => key !== 'dy' || !isBiomatcha).map(({ key, label, value, setter, fromMeta, placeholder }) => (
-										<div key={key}>
-											<label htmlFor={`voxel-${key}`} className="block text-xs text-gray-500 mb-1">
-												{label} <span className="text-red-500">*</span>
-											</label>
-											<input
-												id={`voxel-${key}`}
-												type="number"
-												step="any"
-												value={value}
-												onChange={(e) => setter(e.target.value)}
-												className={`w-full border rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-													submitAttempted && !value
-														? 'border-red-400 bg-red-50/30'
-														: !value
-															? 'border-amber-300 bg-amber-50/30'
-															: 'border-gray-300'
-												}`}
-												placeholder={placeholder}
-											/>
-											<span className={`block text-[11px] mt-1 ${fromMeta ? 'text-green-600' : 'text-amber-600'}`}>
-												{fromMeta ? 'From metadata' : 'Manual entry required'}
-											</span>
-										</div>
-									))}
-								</div>
-								{isBiomatcha && (
-									<p className="text-xs text-gray-500">
-										{SEGMENTATION_METHODS.biomatcha.label} requires square pixels, so dy is the same as dx.
-										{' '}If your pixels are not square, use {SEGMENTATION_METHODS.gong.label}, which accepts different values for dx and dy.
-									</p>
-								)}
-							</div>
-
-							{/* ── Step 3: Segmentation parameters ── */}
-							<div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-4">
-								<div className="text-sm font-medium text-gray-700">Segmentation Parameters</div>
-
-								{/* Fluorescent label */}
-								<div>
-									<label className="block text-xs text-gray-500 mb-2">
-										Fluorescent label — are particles the bright {isBiomatcha ? 'regions in the' : '(white) regions in the binarized'} image?
-									</label>
-									<div className="flex gap-3">
-										<label className={`flex items-center gap-2 px-4 py-2 border rounded-lg cursor-pointer transition-colors text-sm ${
-											fluorescentLabel === 1 ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
-										}`}>
-											<input
-												type="radio"
-												name="fluorescentLabel"
-												value={1}
-												checked={fluorescentLabel === 1}
-												onChange={() => setFluorescentLabel(1)}
-												className="text-blue-600"
-											/>
-											{isBiomatcha ? 'Yes, particles are bright (1)' : 'Yes, particles are white (1)'}
-										</label>
-										<label className={`flex items-center gap-2 px-4 py-2 border rounded-lg cursor-pointer transition-colors text-sm ${
-											fluorescentLabel === 0 ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
-										}`}>
-											<input
-												type="radio"
-												name="fluorescentLabel"
-												value={0}
-												checked={fluorescentLabel === 0}
-												onChange={() => setFluorescentLabel(0)}
-												className="text-blue-600"
-											/>
-											{isBiomatcha ? 'No, particles are dark (0)' : 'No, void space is white (0)'}
-										</label>
-									</div>
-								</div>
-
-								{/* Diameter */}
-								<div>
-									<label htmlFor="diameterUm" className="block text-xs text-gray-500 mb-1">
-										Approximate particle diameter (µm) <span className="text-red-500">*</span>
-									</label>
-									<p className="text-[11px] text-gray-400 mb-1.5">
-										An estimate is fine{isBiomatcha ? '.' : " — this guides the watershed algorithm's seed detection, not the final segmentation boundaries."}
-									</p>
+			{metadata && !isExtracting && !fileSizeError && (
+				<>
+					<FormRow label="Voxel size (µm)">
+						<div className="flex flex-wrap gap-4">
+							{dimensions.map(({ key, label, value, setter }) => (
+								<div key={key}>
+									<label htmlFor={`voxel-${key}`} className="mb-1 block text-xs text-gray-500">{label}</label>
 									<input
-										id="diameterUm"
+										id={`voxel-${key}`}
 										type="number"
 										step="any"
 										min="0"
-										value={diameterUm}
-										onChange={(e) => setDiameterUm(e.target.value)}
-										className={`w-48 border rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-											submitAttempted && !diameterUm ? 'border-red-400 bg-red-50/30' : 'border-gray-300'
-										}`}
-										placeholder="e.g. 100"
+										value={value}
+										onChange={(e) => setter(e.target.value)}
+										className={inputClass(submitAttempted && parsePositive(value) == null)}
 									/>
-									{diameter != null && (
-										<span className="ml-3 text-sm text-gray-500">radius {Number((diameter / 2).toPrecision(6))} µm</span>
-									)}
 								</div>
+							))}
+						</div>
+						{notInFile.length === 0
+							? <Note>Read from the file. Please check {dimensions.length === 2 ? 'both' : 'all'} values.</Note>
+							: (
+								<Note tone={!missingDimensions ? 'info' : submitAttempted ? 'error' : 'warning'}>
+									The file does not contain {notInFile.join(', ').replace(/, (?=[^,]*$)/, ' and ')}. Please enter {notInFile.length === 1 ? 'it' : 'them'} here.
+								</Note>
+							)}
+						{notInFile.length === 0 && missingDimensions && submitAttempted && <Note tone="error">Every value must be greater than 0.</Note>}
+						{hasPixelShapeError && (
+							<Note tone="error">
+								The pixels of this image are not square (dx = {metadata.dx} µm, dy = {metadata.dy} µm).
+								{' '}{SEGMENTATION_METHODS.biomatcha.label} needs square pixels. Please resample the image, or use {SEGMENTATION_METHODS.gong.label}.
+							</Note>
+						)}
+						{isBiomatcha && metadata.dx == null && (
+							<Note>
+								{SEGMENTATION_METHODS.biomatcha.label} requires square pixels, so dy is the same as dx.
+								{' '}If your pixels are not square, use {SEGMENTATION_METHODS.gong.label}, which accepts different values for dx and dy.
+							</Note>
+						)}
+					</FormRow>
 
-								{/* Resolution */}
-								<div>
-									<label className="block text-xs text-gray-500 mb-2">
-										Resolution
-									</label>
-									<div className="flex gap-3">
-										<label className={`flex items-center gap-2 px-4 py-2 border rounded-lg cursor-pointer transition-colors text-sm ${
-											resolution === 'normal' ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
-										}`}>
-											<input
-												type="radio"
-												name="resolution"
-												value="normal"
-												checked={resolution === 'normal'}
-												onChange={() => setResolution('normal')}
-												className="text-blue-600"
-											/>
-											Normal
-										</label>
-										<label className={`flex items-center gap-2 px-4 py-2 border rounded-lg cursor-pointer transition-colors text-sm ${
-											resolution === 'high' ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
-										}`}>
-											<input
-												type="radio"
-												name="resolution"
-												value="high"
-												checked={resolution === 'high'}
-												onChange={() => setResolution('high')}
-												className="text-blue-600"
-											/>
-											High
-										</label>
-									</div>
-									<p className="text-[11px] text-gray-400 mt-1.5">
-										{isBiomatcha
-											? 'Detail of the result file for LOVAMAP and the mesh: Normal targets ~50M voxels, High ~200M. Does not change the segmentation itself.'
-											: 'Normal targets ~50M voxels, High targets ~200M voxels. Higher resolution increases accuracy but takes longer to process.'}
-									</p>
+					<FormRow label="Particles">
+						<div className="flex flex-wrap gap-x-8 gap-y-4">
+							<div>
+								<label htmlFor="diameterUm" className="mb-1 block text-xs text-gray-500">Approximate particle diameter (µm)</label>
+								<input
+									id="diameterUm"
+									type="number"
+									step="any"
+									min="0"
+									value={diameterUm}
+									onChange={(e) => setDiameterUm(e.target.value)}
+									className={inputClass(submitAttempted && diameter == null)}
+									placeholder="e.g. 100"
+								/>
+								{diameter != null && (
+									<span className="ml-3 text-xs text-gray-500">radius {Number((diameter / 2).toPrecision(6))} µm</span>
+								)}
+								<div className="mt-2">
+									{submitAttempted && diameter == null
+										? <Note tone="error">Please enter the diameter. An estimate is fine.</Note>
+										: <Note>An estimate is fine.</Note>}
 								</div>
 							</div>
-
-							{/* ── Submit ── */}
 							<div>
-								<button
-									type="button"
-									onClick={handleSubmit}
-									disabled={isSubmitting || (!canSubmit && submitAttempted)}
-									className="button-outline disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-								>
-									{isSubmitting && <FaSpinner className="animate-spin" />}
-									{isSubmitting ? 'Submitting...' : 'Submit Segmentation Job'}
-								</button>
+								<div className="mb-1 text-xs text-gray-500">Particles in the image are</div>
+								<Choice
+									name="fluorescentLabel"
+									label="Particles in the image are"
+									options={[{ value: 1, label: 'Bright' }, { value: 0, label: 'Dark' }]}
+									value={fluorescentLabel}
+									onChange={setFluorescentLabel}
+								/>
 							</div>
 						</div>
-					)}
-				</div>
+					</FormRow>
+
+					<FormRow label="Resolution">
+						<Choice
+							name="resolution"
+							label="Resolution"
+							options={[{ value: 'normal', label: 'Normal' }, { value: 'high', label: 'High' }]}
+							value={resolution}
+							onChange={setResolution}
+						/>
+						<Note>
+							About {resolution === 'high' ? 200 : 50} million voxels.{' '}
+							{isBiomatcha
+								? 'Only affects the result file for LOVAMAP and the mesh, not the segmentation itself.'
+								: 'High is more accurate, but takes longer.'}
+						</Note>
+					</FormRow>
+
+					<div className="px-6 py-5 md:pl-[11rem]">
+						<button
+							type="button"
+							onClick={handleSubmit}
+							disabled={isSubmitting || (!canSubmit && submitAttempted)}
+							className="button-primary gap-2"
+						>
+							{isSubmitting && <FaSpinner className="animate-spin" />}
+							{isSubmitting ? 'Submitting...' : 'Submit segmentation job'}
+						</button>
+					</div>
+				</>
 			)}
 		</div>
 	);
