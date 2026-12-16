@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FaArrowLeft, FaDownload, FaExpand, FaSpinner, FaStop } from "react-icons/fa";
 import { JobDetailed, JobOutput, PreviewInfo } from "../../app/models/job";
 import {
-  OBJECT_NAMES, SEGMENTATION_METHODS, getDiameter, getResultFileName, isRunTimeout,
+  SEGMENTATION_METHODS, getDiameter, getResultFileName, isRunTimeout,
 } from "../../app/helpers/segmentationMethods";
 import toast from "react-hot-toast";
 import { useStore } from "../../app/stores/store";
@@ -604,7 +604,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
           {job.segmentationMethod && (
             <Row
               label="Method"
-              value={`${SEGMENTATION_METHODS[job.segmentationMethod].label} (${SEGMENTATION_METHODS[job.segmentationMethod].tool})`}
+              value={SEGMENTATION_METHODS[job.segmentationMethod].label}
             />
           )}
           {job.fileName && <Row label="File" value={job.fileName} />}
@@ -684,7 +684,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                     <p className="text-sm text-red-700">{job.errorMessage}</p>
                     {isBiomatcha && isRunTimeout(job.errorMessage) && (
                       <p className="text-sm text-red-600 mt-2">
-                        The run reached the 1-hour limit and was stopped. Try a smaller or cropped image. The time used still counts towards your monthly GPU time.
+                        The run reached the 1-hour limit and was stopped. Try a smaller or cropped image. The time used still counts towards your monthly limit.
                       </p>
                     )}
                     {job.errorMessage.includes('[INPUT]') && job.errorMessage.includes('Missing required parameters') && (
@@ -716,12 +716,6 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                           {' | '}
                           <span className="text-gray-500">Diameter (µm):</span> {getDiameter(params) ?? '?'}
                         </p>
-                        {params.objectName && (
-                          <p>
-                            <span className="text-gray-500">Object type:</span>{' '}
-                            {OBJECT_NAMES[params.objectName as keyof typeof OBJECT_NAMES] ?? params.objectName}
-                          </p>
-                        )}
                         {params.resolution && (
                           <p>
                             <span className="text-gray-500">Resolution:</span>{' '}

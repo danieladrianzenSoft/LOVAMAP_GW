@@ -44,17 +44,21 @@ test('Watershed is preselected and sends the diameter', async () => {
 	});
 });
 
-test('Cellpose AI keeps the values, and sends an object type and no dy', async () => {
+test('Cellpose AI keeps the values, and sends no dy', async () => {
 	const { onSubmit, file } = await show();
 	setDiameter('80');
 	choose(/Cellpose AI/);
-	expect(screen.getByText(/at most 1 hour/)).toBeInTheDocument();
-	choose(/^Nucleus/);
+	expect(screen.getByText(/up to 1 hour/)).toBeInTheDocument();
 	await submit();
 	expect(onSubmit).toHaveBeenCalledWith({
 		method: 'biomatcha', submissionId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
-		objectName: 'nucleus', tifFile: file, fluorescentLabel: 1, diameterUm: 80, resolution: 'normal', dx: 0.5, dz: 2,
+		tifFile: file, fluorescentLabel: 1, diameterUm: 80, resolution: 'normal', dx: 0.5, dz: 2,
 	});
+});
+
+test('the monthly limit and what is left of it are shown', async () => {
+	await show({}, 100, { gpuUsage: { usedSeconds: 3600, inFlightSeconds: 600, limitSeconds: 18000, remainingSeconds: 13800, resetsAt: '2027-01-01T00:00:00Z' } });
+	expect(screen.getByText(/Limit of 5 h per month: 3 h 50 min left, resets/)).toBeInTheDocument();
 });
 
 test('without BioMATCHA on the server there is no choice', async () => {

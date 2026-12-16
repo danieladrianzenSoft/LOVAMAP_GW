@@ -61,14 +61,11 @@ export interface SegmentationJob {
 	resolution: 'normal' | 'high';
 }
 
-export type ObjectName = 'microgel' | 'cell' | 'nucleus';
-
 export interface BiomatchaJob {
 	method: 'biomatcha';
 	/** Sent again with a repeated submission, so that it cannot start a second billed run. */
 	submissionId: string;
 	tifFile: File;
-	objectName: ObjectName;
 	fluorescentLabel: number; // 0 or 1
 	diameterUm: number;
 	dx: number; // pixels are square

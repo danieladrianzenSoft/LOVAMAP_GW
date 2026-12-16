@@ -40,7 +40,7 @@ const page = () => document.body.textContent;
 
 test('a completed BioMATCHA job', async () => {
 	await show({});
-	expect(page()).toContain('Cellpose AI (BioMATCHA)');
+	expect(page()).toContain('Cellpose AI');
 	expect(page()).toContain('gel.tif');
 	expect(page()).toContain('Few objects.');
 	expect(page()).toContain('Coverage: 75%');
@@ -58,7 +58,7 @@ test('no LOVAMAP run without objects', async () => {
 
 test('an old Gong job shows twice its radius', async () => {
 	await show({ segmentationMethod: 'gong', objectCount: null, segmentationParams: { radiusUm: 40, dx: 1, dy: 1, dz: 2 } });
-	expect(page()).toContain('Watershed (Gong)');
+	expect(page()).toContain('Watershed');
 	expect(page()).toContain('Diameter (µm): 80');
 	expect(page()).not.toContain('Purity');
 });

@@ -135,7 +135,7 @@ export default class JobStore {
 			if (typeof status === 'number' && (status < 500 || status === 503)) {
 				const resetsAt = error.data?.resetsAt;
 				const message = error.message || error.title || 'The job was not accepted.';
-				throw new SubmissionRefused(resetsAt ? `${message} Your GPU time resets on ${formatResetDate(resetsAt)}.` : message);
+				throw new SubmissionRefused(resetsAt ? `${message} Your monthly limit resets on ${formatResetDate(resetsAt)}.` : message);
 			}
 			throw new Error(
 				'The server did not answer. The job may have been submitted, so check your job list first. ' +

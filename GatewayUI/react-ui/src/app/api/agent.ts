@@ -282,7 +282,7 @@ const Jobs = {
     submitBiomatchaJob: async (job: BiomatchaJob) => {
         const formData = new FormData();
         formData.append('SubmissionId', job.submissionId);
-        formData.append('ObjectName', job.objectName);
+        formData.append('ObjectName', 'microgel'); // core can also segment cells and nuclei
         formData.append('DiameterUm', job.diameterUm.toString());
         formData.append('Dx', job.dx.toString());
         formData.append('Dz', job.dz.toString());

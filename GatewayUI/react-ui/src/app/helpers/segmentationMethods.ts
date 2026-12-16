@@ -1,12 +1,10 @@
 import { GpuUsage, SegmentationMethod, ToolVersions } from '../models/job';
 
-/** What users see. The tool name is there so they can cite it. */
-export const SEGMENTATION_METHODS: Record<SegmentationMethod, { label: string; tool: string }> = {
-	gong: { label: 'Watershed', tool: 'Gong' },
-	biomatcha: { label: 'Cellpose AI', tool: 'BioMATCHA' },
+/** What users see. */
+export const SEGMENTATION_METHODS: Record<SegmentationMethod, { label: string; description: string }> = {
+	gong: { label: 'Watershed', description: 'Best for binarized images.' },
+	biomatcha: { label: 'Cellpose AI', description: 'Best for non-binarized images.' },
 };
-
-export const OBJECT_NAMES = { microgel: 'Microgel', cell: 'Cell', nucleus: 'Nucleus' };
 
 /**
  * A Cellpose AI run is stopped after 1 hour. Above this many voxels (width x height x slices) it may not
@@ -48,7 +46,7 @@ export const formatResetDate = (resetsAt: string): string =>
 	new Date(resetsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' });
 
 export const formatGpuUsage = (usage: GpuUsage): string =>
-	`${formatDuration(usage.remainingSeconds)} of ${formatDuration(usage.limitSeconds)} GPU time left this month`;
+	`Limit of ${formatDuration(usage.limitSeconds)} per month: ${formatDuration(usage.remainingSeconds)} left, resets ${formatResetDate(usage.resetsAt)}`;
 
 /** "my beads.tif" and "json" give "my beads_results.json" */
 export const getResultFileName = (jobId: string, fileName: string | null | undefined, extension: string): string =>

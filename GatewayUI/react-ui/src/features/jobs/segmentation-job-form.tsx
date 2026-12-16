@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { FaSpinner, FaCheckCircle, FaExclamationTriangle, FaTimes } from 'react-icons/fa';
 import { extractTifMetadata, TifMetadata } from '../../app/helpers/tifMetadata';
-import { BiomatchaJob, GpuUsage, ObjectName, SegmentationJob, SegmentationMethod } from '../../app/models/job';
+import { BiomatchaJob, GpuUsage, SegmentationJob, SegmentationMethod } from '../../app/models/job';
 import {
-	BIOMATCHA_VOXEL_WARNING, OBJECT_NAMES, SEGMENTATION_METHODS, formatGpuUsage, formatResetDate, hasSquarePixels,
+	BIOMATCHA_VOXEL_WARNING, SEGMENTATION_METHODS, formatGpuUsage, hasSquarePixels,
 } from '../../app/helpers/segmentationMethods';
 import agent from '../../app/api/agent';
 import VersionBadge from './version-badge';
@@ -54,7 +54,6 @@ const SegmentationJobForm: React.FC<Props> = ({
 	const [dz, setDz] = useState<string>('');
 	const [fluorescentLabel, setFluorescentLabel] = useState<number>(1);
 	const [diameterUm, setDiameterUm] = useState<string>('');
-	const [objectName, setObjectName] = useState<ObjectName>('microgel');
 	const [resolution, setResolution] = useState<'normal' | 'high'>('normal');
 	const [submitAttempted, setSubmitAttempted] = useState(false);
 
@@ -132,11 +131,11 @@ const SegmentationJobForm: React.FC<Props> = ({
 		let job: SegmentationJob | BiomatchaJob;
 		if (isBiomatcha) {
 			// The same submission keeps its ID when it is repeated. Any change makes it a new one.
-			const key = JSON.stringify({ ...settings, tifFile: null, objectName });
+			const key = JSON.stringify({ ...settings, tifFile: null });
 			const last = lastSubmission.current;
 			const id = last?.file === file && last.settings === key ? last.id : newId();
 			lastSubmission.current = { file, settings: key, id };
-			job = { method: 'biomatcha', submissionId: id, objectName, ...settings };
+			job = { method: 'biomatcha', submissionId: id, ...settings };
 		} else {
 			if (!size.dy) return;
 			job = { method: 'gong', ...settings, dy: size.dy };
@@ -194,18 +193,14 @@ const SegmentationJobForm: React.FC<Props> = ({
 								<span className="space-y-1">
 									<span className="block">
 										<span className="font-medium text-gray-800">{SEGMENTATION_METHODS[m].label}</span>
-										<span className="text-gray-400"> · {SEGMENTATION_METHODS[m].tool}</span>
 										{m === 'gong' && <VersionBadge version={gongVersion} />}
 									</span>
 									<span className="block text-gray-500">
-										{m === 'gong'
-											? 'Best for binarized images.'
-											: 'AI model for microgels, cells or nuclei. Runs on a cloud GPU.'}
-										{' '}Up to {formatLimit(maxFileSizesMb[m])}.
+										{SEGMENTATION_METHODS[m].description} Up to {formatLimit(maxFileSizesMb[m])}.
 									</span>
 									{m === 'biomatcha' && gpuUsage && (
 										<span className={`block text-xs ${gpuUsage.remainingSeconds > 0 ? 'text-gray-500' : 'text-amber-700'}`}>
-											{formatGpuUsage(gpuUsage)}, resets on {formatResetDate(gpuUsage.resetsAt)}
+											{formatGpuUsage(gpuUsage)}
 										</span>
 									)}
 								</span>
@@ -214,7 +209,7 @@ const SegmentationJobForm: React.FC<Props> = ({
 					</div>
 					{isBiomatcha && (
 						<p className="text-xs text-gray-500 mt-2">
-							A run can take at most 1 hour and is stopped after that. The time used counts towards your monthly GPU time, also if the run fails.
+							Each run can take up to 1 hour and is stopped after that. Failed runs also count towards your monthly limit.
 						</p>
 					)}
 				</fieldset>
@@ -429,30 +424,6 @@ const SegmentationJobForm: React.FC<Props> = ({
 							{/* ── Step 3: Segmentation parameters ── */}
 							<div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-4">
 								<div className="text-sm font-medium text-gray-700">Segmentation Parameters</div>
-
-								{/* Object type */}
-								{isBiomatcha && (
-									<div>
-										<div className="block text-xs text-gray-500 mb-2">Object type</div>
-										<div className="flex gap-3">
-											{(Object.keys(OBJECT_NAMES) as ObjectName[]).map((name) => (
-												<label key={name} className={`flex items-center gap-2 px-4 py-2 border rounded-lg cursor-pointer transition-colors text-sm ${
-													objectName === name ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
-												}`}>
-													<input
-														type="radio"
-														name="objectName"
-														value={name}
-														checked={objectName === name}
-														onChange={() => setObjectName(name)}
-														className="text-blue-600"
-													/>
-													{OBJECT_NAMES[name]}
-												</label>
-											))}
-										</div>
-									</div>
-								)}
 
 								{/* Fluorescent label */}
 								<div>

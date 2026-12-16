@@ -23,7 +23,7 @@ test('a used-up quota is refused and tells the reset date', async () => {
 	send.mockRejectedValue({ statusCode: 429, message: 'Nothing left.', data: { resetsAt: '2027-01-01T00:00:00Z' } });
 	const error = await submitAndCatch();
 	expect(error).toBeInstanceOf(SubmissionRefused);
-	expect(error!.message).toMatch(/^Nothing left\. Your GPU time resets on .*1/);
+	expect(error!.message).toMatch(/^Nothing left\. Your monthly limit resets on .*1/);
 });
 
 test.each([
