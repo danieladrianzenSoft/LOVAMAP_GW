@@ -42,6 +42,19 @@ public sealed class FakeCore : IAsyncDisposable
     /// <summary>Replaces the normal answer to POST /jobs/{jobId}/cancel.</summary>
     public Func<string, IResult>? OnCancel { get; set; }
 
+    /// <summary>User IDs whose GPU time was asked for.</summary>
+    public ConcurrentQueue<string> UsageAsked { get; } = new();
+
+    /// <summary>The form fields that core accepts for BioMATCHA. It refuses any other.</summary>
+    private static readonly string[] BiomatchaFields =
+    [
+        "jobId", "jobType", "segmentationMethod", "compute", "endUserId", "uploadUrl", "uploadToken", "objectName",
+        "diameterUm", "dx", "dy", "dz", "fluorescentLabel", "minimumVolumePercent", "exportLovamapJson", "resolution",
+    ];
+
+    public static IResult Error(int status, string code, string message) =>
+        Results.Json(new { error = code, message }, statusCode: status);
+
     public void Reset() => (BeforeAccept, BeforeAnswer, OnCancel) = (null, null, null);
 
     public IEnumerable<Submission> SubmissionsOf(string jobId) => Submissions.Where(s => s.JobId == jobId);
@@ -78,6 +91,12 @@ public sealed class FakeCore : IAsyncDisposable
                 return Results.Conflict("A job with this JobId already exists.");
             if (BeforeAccept != null && await BeforeAccept(submission) is { } refused) return refused;
 
+            if (fields.GetValueOrDefault("segmentationMethod") == "biomatcha")
+            {
+                var unknown = fields.Keys.Except(BiomatchaFields).ToList();
+                if (unknown.Count > 0) return Error(400, "invalid_parameters", $"Unknown fields: {string.Join(", ", unknown)}.");
+            }
+
             var job = new JsonObject
             {
                 ["id"] = Interlocked.Increment(ref _nextId),
@@ -90,6 +109,12 @@ public sealed class FakeCore : IAsyncDisposable
             Jobs[submission.JobId] = job;
             if (BeforeAnswer != null) await BeforeAnswer(submission);
             return Results.Text(job.ToJsonString(), "application/json", statusCode: 201);
+        });
+
+        _app.MapGet("/users/me/compute-usage", (string endUserId) =>
+        {
+            UsageAsked.Enqueue(endUserId);
+            return Results.Json(new { usedSeconds = 3600, inFlightSeconds = 600, limitSeconds = 18000, remainingSeconds = 13800, resetsAt = "2027-01-01T00:00:00Z", jobs = Array.Empty<object>() });
         });
 
         _app.MapGet("/jobs/by-jobid/{jobId}", (string jobId) => Jobs.TryGetValue(jobId, out var job)

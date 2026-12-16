@@ -7,11 +7,18 @@ namespace Infrastructure.Helpers
 	{
 		private readonly HttpClient _http;
 		private readonly Uri _prodBaseUri;
+		private readonly IHttpClientFactory _httpClientFactory;
+		private readonly TimeSpan _largeUploadTimeout;
+
+		/// <summary>Name of the HTTP client for large uploads. Needs CoreClientAuthHandler.</summary>
+		public const string LargeUploadClient = "core-large-upload";
 		private static readonly HttpRequestOptionsKey<bool> SkipCoreAuthKey =
         	new HttpRequestOptionsKey<bool>("SkipCoreAuth");
 
-		public CoreApiClient(HttpClient http, IConfiguration config)
+		public CoreApiClient(HttpClient http, IConfiguration config, IHttpClientFactory httpClientFactory)
 		{
+			_httpClientFactory = httpClientFactory;
+			_largeUploadTimeout = BiomatchaLimits.SubmitTimeout(config);
 			var baseUrl = (config["LOVAMAP_CORE:URL"] ?? "").TrimEnd('/') + "/";
 			_http = http;
 			_http.BaseAddress = new Uri(baseUrl);
@@ -71,7 +78,8 @@ namespace Infrastructure.Helpers
 
 			request.Options.Set(SkipCoreAuthKey, true);
 
-			return _http.SendAsync(request, ct);
+			// Not buffered: a BioMATCHA labels image can be large
+			return _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
 		}
 
 		public Task<HttpResponseMessage> GetJobInputFileAsync(string jobId, CancellationToken ct = default)
@@ -83,6 +91,29 @@ namespace Infrastructure.Helpers
 		public Task<HttpResponseMessage> GetToolVersionsAsync(CancellationToken ct = default)
 		{
 			return _http.GetAsync("info", ct);
+		}
+
+		public Task<HttpResponseMessage> SubmitLargeJobAsync(MultipartFormDataContent form, CancellationToken ct = default)
+		{
+			var http = _httpClientFactory.CreateClient(LargeUploadClient);
+			http.BaseAddress = _http.BaseAddress;
+			http.Timeout = _largeUploadTimeout;
+			return http.PostAsync("jobs", form, ct);
+		}
+
+		public Task<HttpResponseMessage> GetComputeUsageAsync(string userId, CancellationToken ct = default)
+		{
+			return _http.GetAsync($"users/me/compute-usage?endUserId={Uri.EscapeDataString(userId)}", ct);
+		}
+
+		public Task<HttpResponseMessage> GetJobOutputsAsync(string jobId, CancellationToken ct = default)
+		{
+			return _http.GetAsync($"jobs/{jobId}/outputs", ct);
+		}
+
+		public Task<HttpResponseMessage> GetJobOutputFileAsync(string jobId, string name, CancellationToken ct = default)
+		{
+			return _http.GetAsync($"jobs/{jobId}/outputs/{Uri.EscapeDataString(name)}", HttpCompletionOption.ResponseHeadersRead, ct);
 		}
 
 		public Task<HttpResponseMessage> CancelJobAsync(string jobId, CancellationToken ct = default)

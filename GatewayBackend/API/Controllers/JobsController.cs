@@ -21,8 +21,9 @@ public class JobsController : ControllerBase
 	private readonly IUserService _userService;
 	private readonly IUserAuthHelper _userAuthHelper;
 	private readonly IModelMapper _modelMapper;
+	private readonly IBiomatchaJobService _biomatcha;
 
-	public JobsController(ILogger<JobsController> logger, ILovamapCoreJobService jobService, IConfiguration configuration, IUserService userService, IUserAuthHelper userAuthHelper, IModelMapper modelMapper)
+	public JobsController(ILogger<JobsController> logger, ILovamapCoreJobService jobService, IConfiguration configuration, IUserService userService, IUserAuthHelper userAuthHelper, IModelMapper modelMapper, IBiomatchaJobService biomatcha)
 	{
 		_logger = logger;
 		_jobService = jobService;
@@ -30,6 +31,7 @@ public class JobsController : ControllerBase
 		_userService = userService;
 		_userAuthHelper = userAuthHelper;
 		_modelMapper = modelMapper;
+		_biomatcha = biomatcha;
 	}
 
 	/// <summary>
@@ -57,7 +59,7 @@ public class JobsController : ControllerBase
 	public IActionResult GetJobConfig()
 	{
 		var maxFileSizeMb = _configuration.GetValue<int>("Upload:MaxFileSizeMb", 500);
-		return Ok(new { maxFileSizeMb });
+		return Ok(new { maxFileSizeMb, biomatchaMaxFileSizeMb = BiomatchaLimits.MaxFileBytes / 1_000_000 });
 	}
 
 	[AllowAnonymous]
@@ -151,6 +153,44 @@ public class JobsController : ControllerBase
 		}
 
 		return StatusCode(503, new ApiResponse<string>(503, "Lovamap Core did not respond"));
+	}
+
+	/// <summary>
+	/// 201: core has the job. 202: core did not answer, but may have it. The job is then saved as Pending and
+	/// the poller finds out, so the user must not submit again. Anything else: there is no run.
+	/// </summary>
+	[HttpPost("submit-biomatcha-job")]
+	[RequestSizeLimit(BiomatchaLimits.MaxRequestBytes)]
+	[RequestFormLimits(MultipartBodyLengthLimit = BiomatchaLimits.MaxFileBytes)]
+	public async Task<IActionResult> SubmitBiomatchaJob([FromForm] BiomatchaJobSubmissionDto dto)
+	{
+		var currentUserId = _userService.GetCurrentUserId();
+		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+
+		var result = await _biomatcha.SubmitAsync(dto, currentUserId);
+
+		if (result.Job == null)
+			return StatusCode(result.Status, new ApiResponse<object>(result.Status, result.ErrorMessage,
+				new { resetsAt = result.QuotaResetsAt }) { ErrorCode = result.ErrorCode });
+
+		var job = _modelMapper.MapToJobToReturnDto(result.Job);
+		return result.Confirmed
+			? StatusCode(201, new ApiResponse<JobToReturnDto>(201, "Segmentation job submitted", job))
+			: StatusCode(202, new ApiResponse<JobToReturnDto>(202,
+				"The processing server has not confirmed this job yet. Please do not submit it again.", job));
+	}
+
+	/// <summary>Cloud GPU time that the signed-in user has left this month.</summary>
+	[HttpGet("gpu-usage")]
+	public async Task<IActionResult> GetGpuUsage(CancellationToken ct)
+	{
+		var currentUserId = _userService.GetCurrentUserId();
+		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+
+		var usage = await _biomatcha.GetGpuUsageAsync(currentUserId, ct);
+		return usage == null
+			? StatusCode(503, new ApiResponse<string>(503, "GPU usage is not available"))
+			: Ok(new ApiResponse<GpuUsageDto>(200, "", usage));
 	}
 
 	[HttpPost("submit-mesh-job")]
@@ -273,7 +313,8 @@ public class JobsController : ControllerBase
 			return NotFound(new { jobId, error = errorMessage });
 
 		// Stream it to avoid loading into memory
-		var stream = System.IO.File.OpenRead(file!.FullPath);
+		var stream = new FileStream(file!.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
+			FileOptions.Asynchronous | (file.IsTemporary ? FileOptions.DeleteOnClose : FileOptions.None));
 		return File(stream, file.ContentType, file.DownloadFileName);
 	}
 
@@ -434,6 +475,37 @@ public class JobsController : ControllerBase
 			job.InputFileName ?? $"job_{jobId}_input{(string.IsNullOrEmpty(extension) ? ".tif" : extension)}");
 	}
 
+	[HttpGet("{jobId}/outputs")]
+	public async Task<IActionResult> GetJobOutputs([FromRoute] string jobId, CancellationToken ct)
+	{
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+
+		var outputs = await _biomatcha.GetOutputsAsync(job, ct);
+		return outputs == null
+			? NotFound(new ApiResponse<string>(404, "Output files not available"))
+			: Ok(new ApiResponse<List<JobOutputDto>>(200, "", outputs));
+	}
+
+	[HttpGet("{jobId}/outputs/{name}")]
+	public async Task<IActionResult> DownloadJobOutput([FromRoute] string jobId, [FromRoute] string name, CancellationToken ct)
+	{
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+
+		// Core also only accepts names from its own list
+		if (name.Contains('/') || name.Contains('\\') || name.Contains(".."))
+			return BadRequest(new ApiResponse<string>(400, "Invalid filename"));
+
+		var (response, displayName) = await _biomatcha.GetOutputFileAsync(job, name, ct);
+		if (response == null)
+			return NotFound(new ApiResponse<string>(404, "Output file not available"));
+
+		HttpContext.Response.RegisterForDispose(response);
+		return File(await response.Content.ReadAsStreamAsync(ct),
+			response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream", displayName);
+	}
+
 	[HttpPost("{jobId}/cancel")]
 	public async Task<IActionResult> CancelJob([FromRoute] string jobId, CancellationToken ct)
 	{
@@ -446,7 +518,10 @@ public class JobsController : ControllerBase
 		if (!succeeded)
 			return BadRequest(new ApiResponse<string>(400, errorMessage ?? "Cannot cancel job"));
 
-		return Ok(new ApiResponse<string>(200, "Job cancelled"));
+		// 202: the final status follows
+		return job.SegmentationMethod == SegmentationMethods.Biomatcha
+			? StatusCode(202, new ApiResponse<string>(202, "Cancelling the job"))
+			: Ok(new ApiResponse<string>(200, "Job cancelled"));
 	}
 
 	[HttpGet("{jobId}/logs")]

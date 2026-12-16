@@ -213,6 +213,7 @@ namespace Services.Services
 			{
 				".glb" => ("model/gltf-binary", $"job_{jobId}_mesh.glb"),
 				".proto" => ("application/x-protobuf", $"job_{jobId}_results.proto"),
+				".tif" => ("image/tiff", $"job_{jobId}_labels.tif"), // a BioMATCHA job that found no objects
 				_ => ("application/json", $"job_{jobId}_results.json"),
 			};
 
@@ -230,19 +231,32 @@ namespace Services.Services
 			// Fallback: file not on disk (local dev against remote core) → fetch from core
 			_logger.LogInformation("Result file not found locally for job {JobId}, fetching from core", jobId);
 
-			var (fetchSucceeded, fetchError, resultBytes) =
-				await FetchRawResultFromCoreAsync(jobId.ToString());
-
-			if (!fetchSucceeded || resultBytes == null || resultBytes.Length == 0)
-				return (false, fetchError ?? "Result file not found locally and could not be fetched from core", null);
-
 			// Write to a temp file so the controller can stream it
-			var tempPath = Path.Combine(Path.GetTempPath(), $"job_{jobId}_{Guid.NewGuid():N}.json");
-			await System.IO.File.WriteAllBytesAsync(tempPath, resultBytes);
+			var tempPath = Path.Combine(Path.GetTempPath(), $"job_{jobId}_{Guid.NewGuid():N}{ext}");
+			try
+			{
+				using var response = await _coreApiClient.GetJobRawResultAsync(jobId.ToString());
+				if (!response.IsSuccessStatusCode)
+					return (false, $"lovamap_core returned {response.StatusCode} for job {jobId}", null);
+				await using var tempFile = System.IO.File.Create(tempPath);
+				await response.Content.CopyToAsync(tempFile);
+			}
+			catch (Exception ex)
+			{
+				_logger.LogError(ex, "Error fetching the result of job {JobId} from core", jobId);
+				System.IO.File.Delete(tempPath);
+				return (false, "Result file not found locally and could not be fetched from core", null);
+			}
+			if (new FileInfo(tempPath).Length == 0)
+			{
+				System.IO.File.Delete(tempPath);
+				return (false, $"Empty result for job {jobId} from lovamap_core.", null);
+			}
 
 			return (true, null, new JobResultFile
 			{
 				FullPath = tempPath,
+				IsTemporary = true,
 				DownloadFileName = downloadName,
 				ContentType = contentType
 			});
@@ -291,6 +305,17 @@ namespace Services.Services
 
 			if (!response.IsSuccessStatusCode)
 			{
+				// A BioMATCHA job that core has not confirmed. It may still be uploading, or the answer got lost.
+				if (response.StatusCode == System.Net.HttpStatusCode.NotFound
+					&& job.SegmentationMethod == SegmentationMethods.Biomatcha && !job.IsSubmittedToCore)
+				{
+					if (DateTime.UtcNow - job.SubmittedAt < BiomatchaLimits.UnclearFor(_configuration)) return (false, job);
+					await _jobRepository.UpdateJobFromCoreAsync(jobId, JobStatus.Failed, null,
+						"The processing server never received this job. No GPU time was used, so you can submit it again.", DateTime.UtcNow);
+					await _context.SaveChangesAsync();
+					return (true, job);
+				}
+
 				_logger.LogWarning("Core returned {Status} when polling job {JobId}", response.StatusCode, jobId);
 
 				// 404 means Core doesn't have this job yet (or it was lost).
@@ -337,6 +362,18 @@ namespace Services.Services
 
 			if (coreJob == null) return (false, job);
 
+			if (!job.IsSubmittedToCore)
+			{
+				// Found a BioMATCHA job whose submission was unclear
+				job.IsSubmittedToCore = true;
+				await _context.SaveChangesAsync();
+			}
+
+			// Repeated until the job stops, because the first request may have come before core had the job.
+			// Core ignores the extra ones.
+			if (job.CancelRequestedAt != null && (JobStatus)coreJob.Status is JobStatus.Pending or JobStatus.Running)
+				await CancelBiomatchaJobAsync(job, CancellationToken.None);
+
 			// Reset retry count on successful poll
 			if (job.RetryCount > 0)
 			{
@@ -369,6 +406,11 @@ namespace Services.Services
 			_logger.LogDebug("Job {JobId}: Core status int={CoreStatusInt} enum={CoreStatus}, GW status={GwStatus}",
 				jobId, coreJob.Status, coreStatus, job.Status);
 			if (coreStatus == job.Status) return (false, job);
+
+			job.ObjectCount = coreJob.ObjectCount;
+			job.Warnings = coreJob.Warnings;
+			job.Coverage = coreJob.Coverage;
+			job.Purity = coreJob.Purity;
 
 			var oldStatus = job.Status;
 			await _jobRepository.UpdateJobFromCoreAsync(
@@ -530,6 +572,9 @@ namespace Services.Services
 			if (job.Status != JobStatus.Pending && job.Status != JobStatus.Running)
 				return (false, "Job is not cancellable (current status: " + job.Status + ")");
 
+			if (job.SegmentationMethod == SegmentationMethods.Biomatcha)
+				return await CancelBiomatchaJobAsync(job, ct);
+
 			try
 			{
 				var response = await _coreApiClient.CancelJobAsync(job.Id.ToString(), ct);
@@ -547,6 +592,37 @@ namespace Services.Services
 			await _jobRepository.UpdateJobFromCoreAsync(jobId, JobStatus.Stopped, null, null, DateTime.UtcNow);
 			await _context.SaveChangesAsync();
 			return (true, null);
+		}
+
+		/// <summary>
+		/// Only asks core to stop the job. The poller then finds the final status: Stopped, or Completed if the
+		/// job had just finished.
+		/// </summary>
+		private async Task<(bool Succeeded, string? ErrorMessage)> CancelBiomatchaJobAsync(Job job, CancellationToken ct)
+		{
+			try
+			{
+				using var response = await _coreApiClient.CancelJobAsync(job.Id.ToString(), ct);
+
+				// Not there yet: the poller cancels it as soon as core has it
+				var notYetAtCore = response.StatusCode == System.Net.HttpStatusCode.NotFound && !job.IsSubmittedToCore;
+				if (response.IsSuccessStatusCode || notYetAtCore)
+				{
+					job.CancelRequestedAt ??= DateTime.UtcNow;
+					await _context.SaveChangesAsync();
+					return (true, null);
+				}
+
+				_logger.LogWarning("Core returned {Status} when cancelling job {JobId}: {Body}",
+					response.StatusCode, job.Id, await response.Content.ReadAsStringAsync(ct));
+				return (false, response.StatusCode == System.Net.HttpStatusCode.BadRequest
+					? "The job has already finished." : "The job could not be cancelled and may still be running. Please try again.");
+			}
+			catch (Exception ex)
+			{
+				_logger.LogWarning(ex, "Failed to cancel BioMATCHA job {JobId}", job.Id);
+				return (false, "The processing server did not answer. The job may still be running. Please try again.");
+			}
 		}
 
 		public async Task<(bool Succeeded, string? ErrorMessage, Job? Job)> MarkJobCompletedAsync(Guid jobId, string resultFilePath, string sha256)
@@ -977,6 +1053,9 @@ namespace Services.Services
 
 			if (sourceJob.JobType != JobType.ParticleSegmentation)
 				return (false, "Source job is not a ParticleSegmentation job.", null);
+
+			if (sourceJob.ObjectCount == 0)
+				return (false, "The segmentation found no objects, so there is nothing to analyze.", null);
 
 			// 3) Create new GW job record
 			var job = new Job

@@ -153,6 +153,8 @@ builder.Services.AddSingleton<ICoreTokenProvider, CoreTokenProvider>();
 builder.Services.AddTransient<CoreClientAuthHandler>();
 builder.Services.AddHttpClient<ICoreApiClient, CoreApiClient>()
     .AddHttpMessageHandler<CoreClientAuthHandler>();
+builder.Services.AddHttpClient(CoreApiClient.LargeUploadClient)
+    .AddHttpMessageHandler<CoreClientAuthHandler>();
 builder.Services.AddScoped<IDatabaseMaintenanceHelper, DatabaseMaintenanceHelper>();
 builder.Services.Configure<FusekiOptions>(builder.Configuration.GetSection("Fuseki"));
 builder.Services.AddHttpClient<IFusekiClient, FusekiClient>();
@@ -184,6 +186,7 @@ builder.Services.AddScoped<IPublicationExportService, PublicationExportService>(
 builder.Services.AddScoped<IDomainService, DomainService>();
 builder.Services.AddScoped<IModelMapper, ModelMapper>();
 builder.Services.AddScoped<ILovamapCoreJobService, LovamapCoreJobService>();
+builder.Services.AddScoped<IBiomatchaJobService, BiomatchaJobService>();
 builder.Services.AddScoped<ITifValidationService, TifValidationService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IAISearchService, AISearchService>();

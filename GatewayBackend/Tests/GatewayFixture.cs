@@ -19,6 +19,8 @@ namespace Tests;
 /// </summary>
 public sealed class GatewayFixture : IAsyncLifetime
 {
+    /// <summary>How long the gateway waits for an answer to a BioMATCHA submission. 600 in real life.</summary>
+    public const int SubmitTimeoutSeconds = 10;
     private const string Issuer = "lovamap-tests";
     private static readonly string JwtKey = new('x', 80);
 
@@ -70,6 +72,8 @@ public sealed class GatewayFixture : IAsyncLifetime
                 ["LOVAMAP_CORE__ClientId"] = "lovamap-gw",
                 ["LOVAMAP_CORE__ClientSecret"] = "fake",
                 ["LOVAMAP_GW__URL"] = $"{Url}api",
+                ["Biomatcha__SubmitTimeoutSeconds"] = $"{SubmitTimeoutSeconds}",
+                ["Biomatcha__UnclearGraceSeconds"] = "5",
                 ["Fuseki__BaseUrl"] = nowhere,
                 ["Fuseki__Dataset"] = "none",
                 ["CloudinarySettings__CloudName"] = "none",

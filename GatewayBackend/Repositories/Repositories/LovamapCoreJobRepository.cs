@@ -78,7 +78,8 @@ namespace Repositories.Repositories
 			return await _context.Jobs
 				.Include(j => j.Creator)
 				.Where(j => (j.Status == JobStatus.Pending || j.Status == JobStatus.Running)
-				          && j.IsSubmittedToCore)
+				          // BioMATCHA jobs also before core has confirmed them, see BiomatchaJobService
+				          && (j.IsSubmittedToCore || j.SegmentationMethod == SegmentationMethods.Biomatcha))
 				.ToListAsync();
 		}
 
