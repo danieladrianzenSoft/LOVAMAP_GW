@@ -74,6 +74,7 @@ namespace Services.Services
 
 			// 1) Create and save the local GW job to get job.Id (you wanted this)
 			var job = _modelMapper.MapToJob(dto);
+			job.InputFileName = Path.GetFileName((dto.CsvFile ?? dto.DatFile ?? dto.JsonFile)!.FileName);
 			_jobRepository.Add(job);
 			await _context.SaveChangesAsync();  // guarantees job.Id exists now
 
@@ -501,29 +502,22 @@ namespace Services.Services
 			return job;
 		}
 
-		public async Task<(bool Succeeded, string? ErrorMessage, byte[]? FileBytes, string? ContentType, string? FileName)> FetchJobInputFileFromCoreAsync(Guid jobId, CancellationToken ct = default)
+		public async Task<(HttpResponseMessage? Response, string? ErrorMessage)> FetchJobInputFileFromCoreAsync(Guid jobId, CancellationToken ct = default)
 		{
 			try
 			{
 				var response = await _coreApiClient.GetJobInputFileAsync(jobId.ToString(), ct);
+				if (response.IsSuccessStatusCode) return (response, null);
 
-				if (!response.IsSuccessStatusCode)
-				{
-					var msg = $"Core returned {response.StatusCode} for input file of job {jobId}";
-					_logger.LogWarning("FetchJobInputFileFromCoreAsync: {Message}", msg);
-					return (false, msg, null, null, null);
-				}
-
-				var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-				var contentType = response.Content.Headers.ContentType?.MediaType ?? "image/tiff";
-				var fileName = response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
-					?? $"job_{jobId}_input.tif";
-				return (true, null, bytes, contentType, fileName);
+				var msg = $"Core returned {response.StatusCode} for input file of job {jobId}";
+				_logger.LogWarning("FetchJobInputFileFromCoreAsync: {Message}", msg);
+				response.Dispose();
+				return (null, msg);
 			}
 			catch (Exception ex)
 			{
 				_logger.LogWarning(ex, "Failed to fetch input file from Core for job {JobId}", jobId);
-				return (false, "Error connecting to processing server.", null, null, null);
+				return (null, "Error connecting to processing server.");
 			}
 		}
 
@@ -730,6 +724,8 @@ namespace Services.Services
 			{
 				Id = Guid.NewGuid(),
 				JobType = JobType.ParticleSegmentation,
+				SegmentationMethod = SegmentationMethods.Gong,
+				InputFileName = Path.GetFileName(dto.TifFile.FileName),
 				CreatorId = dto.CreatorId,
 				SubmittedAt = DateTime.UtcNow,
 				Status = JobStatus.Pending
@@ -752,7 +748,15 @@ namespace Services.Services
 			form.Add(new StringContent(job.Id.ToString()), "jobId");
 			form.Add(new StringContent("ParticleSegmentation"), "jobType");
 			form.Add(new StringContent(dto.FluorescentLabel), "fluorescentLabel");
-			form.Add(new StringContent(dto.RadiusUm), "radiusUm");
+			// Pages from before the change to diameters still send the radius
+			var (sizeField, size) = string.IsNullOrWhiteSpace(dto.DiameterUm)
+				? ("radiusUm", dto.RadiusUm) : ("diameterUm", dto.DiameterUm);
+			if (string.IsNullOrWhiteSpace(size))
+			{
+				await MarkJobFailedAsync(job, "diameterUm is required.");
+				return (false, "diameterUm is required.", null);
+			}
+			form.Add(new StringContent(size), sizeField);
 			form.Add(new StringContent(uploadUrl), "uploadUrl");
 			form.Add(new StringContent(uploadToken), "uploadToken");
 
@@ -786,7 +790,7 @@ namespace Services.Services
 			var paramsDict = new Dictionary<string, string?>
 			{
 				["fluorescentLabel"] = dto.FluorescentLabel,
-				["radiusUm"] = dto.RadiusUm,
+				[sizeField] = size,
 				["dx"] = dx,
 				["dy"] = dy,
 				["dz"] = dz,
@@ -875,6 +879,7 @@ namespace Services.Services
 			{
 				Id = Guid.NewGuid(),
 				JobType = JobType.MeshProcessing,
+				InputFileName = Path.GetFileName(dto.File.FileName),
 				CreatorId = dto.CreatorId,
 				SubmittedAt = DateTime.UtcNow,
 				Status = JobStatus.Pending

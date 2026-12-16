@@ -20,6 +20,10 @@ namespace Infrastructure.DTOs
 		public string? StdErr { get; set; }
 		public string? SourceJobId { get; set; }
 		public JsonElement? SegmentationParams { get; set; }
+		public int? ObjectCount { get; set; }
+		public List<string>? Warnings { get; set; }
+		public double? Coverage { get; set; }
+		public double? Purity { get; set; }
 	}
 }
 

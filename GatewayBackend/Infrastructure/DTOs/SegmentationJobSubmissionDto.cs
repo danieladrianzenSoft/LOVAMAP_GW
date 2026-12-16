@@ -11,8 +11,8 @@ namespace Infrastructure.DTOs
 		[Required]
 		public string FluorescentLabel { get; set; } = null!; // "0" or "1"
 
-		[Required]
-		public string RadiusUm { get; set; } = null!; // particle radius in µm
+		public string? DiameterUm { get; set; } // particle diameter in µm
+		public string? RadiusUm { get; set; } // older alternative to DiameterUm, one of them is required
 
 		public string? Dx { get; set; } // pixel width µm (from metadata or user)
 		public string? Dy { get; set; } // pixel height µm

@@ -7,7 +7,7 @@ namespace Infrastructure.DTOs
 	public class JobToReturnDto
 	{
 		public string? Id { get; set; }                  // core DB id (numeric)
-		public string? FileName { get; set; }
+		public string? FileName { get; set; }           // as the user named it
 		public string? Status { get; set; }             // or JobStatus if you share enum values
 		public DateTime SubmittedAt { get; set; }
 		public DateTime? StartedAt { get; set; }
@@ -21,6 +21,12 @@ namespace Infrastructure.DTOs
 		public string? CreatorId { get; set; }
 		public string? CreatorEmail { get; set; }
 		public JsonDocument? SegmentationParams { get; set; }
+		public string? SegmentationMethod { get; set; }  // "gong" or "biomatcha", segmentation jobs only
+		public int? ObjectCount { get; set; }
+		public List<string>? Warnings { get; set; }
+		public double? Coverage { get; set; }
+		public double? Purity { get; set; }
+		public bool CancelRequested { get; set; }
 	}
 }
 

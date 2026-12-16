@@ -28,12 +28,31 @@ namespace Data.Models
 		public ICollection<Domain> OutputDomains { get; set; } = new List<Domain>(); // Usually Pore, Other
 		public JsonDocument? RunConfiguration { get; set; }
 		public JsonDocument? SegmentationParams { get; set; }
+		/// <summary>The name of the user's file. Core renames uploads, so it does not know this name.</summary>
+		public string? InputFileName { get; set; }
+
+		// Segmentation jobs only. Null for jobs from before there was a choice, which are all Gong.
+		public string? SegmentationMethod { get; set; } // see SegmentationMethods
+
+		// BioMATCHA jobs only, filled in when the job completes
+		public int? ObjectCount { get; set; }
+		public List<string>? Warnings { get; set; } // to show to the user: a completed job can still be a poor segmentation
+		public double? Coverage { get; set; } // 0 to 1. Null: not available, not 0
+		public double? Purity { get; set; }   // 0 to 1. Null: not available, not 0
+		/// <summary>The user cancelled the job, but core has not given the final status yet.</summary>
+		public DateTime? CancelRequestedAt { get; set; }
 		public virtual ICollection<GlobalDescriptor> GlobalDescriptors { get; set; } = new List<GlobalDescriptor>();
 		public virtual ICollection<PoreDescriptor> PoreDescriptors { get; set; } = new List<PoreDescriptor>();
 		public virtual ICollection<OtherDescriptor> OtherDescriptors { get; set; } = new List<OtherDescriptor>();
 
 	}
 	
+	public static class SegmentationMethods
+	{
+		public const string Gong = "gong";
+		public const string Biomatcha = "biomatcha";
+	}
+
 	public enum JobStatus
 	{
 		Pending,

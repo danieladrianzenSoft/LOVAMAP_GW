@@ -30,6 +30,8 @@ public sealed class FakeCore : IAsyncDisposable
     public ConcurrentQueue<Submission> Submissions { get; } = new();
     /// <summary>Files by path below /jobs/, such as "{jobId}/previews/input_slice_50.png".</summary>
     public ConcurrentDictionary<string, (byte[] Bytes, string Type)> Files { get; } = new();
+    /// <summary>Names that core gives to the files above, if not the end of the path.</summary>
+    public ConcurrentDictionary<string, string> DownloadNames { get; } = new();
     /// <summary>Job IDs that the gateway asked to cancel.</summary>
     public ConcurrentQueue<string> Cancelled { get; } = new();
 
@@ -109,7 +111,7 @@ public sealed class FakeCore : IAsyncDisposable
 
         _app.MapGet("/jobs/{jobId}/{**path}", (string jobId, string path) =>
             Files.TryGetValue($"{jobId}/{path}", out var file)
-                ? Results.File(file.Bytes, file.Type, Path.GetFileName(path)) : Results.NotFound());
+                ? Results.File(file.Bytes, file.Type, DownloadNames.GetValueOrDefault($"{jobId}/{path}") ?? Path.GetFileName(path)) : Results.NotFound());
 
         await _app.StartAsync();
     }

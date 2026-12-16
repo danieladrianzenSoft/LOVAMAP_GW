@@ -76,7 +76,8 @@ namespace Infrastructure.Helpers
 
 		public Task<HttpResponseMessage> GetJobInputFileAsync(string jobId, CancellationToken ct = default)
 		{
-			return _http.GetAsync($"jobs/{jobId}/input-file", ct);
+			// Not buffered: these files can be up to 1 GB
+			return _http.GetAsync($"jobs/{jobId}/input-file", HttpCompletionOption.ResponseHeadersRead, ct);
 		}
 
 		public Task<HttpResponseMessage> GetToolVersionsAsync(CancellationToken ct = default)

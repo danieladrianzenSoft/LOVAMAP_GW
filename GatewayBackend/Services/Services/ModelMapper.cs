@@ -677,7 +677,15 @@ namespace Services.Services
                 ScaffoldId = job.ScaffoldId,
                 CreatorId = job.CreatorId,
                 CreatorEmail = job.Creator?.Email,
-                SegmentationParams = job.SegmentationParams
+                SegmentationParams = job.SegmentationParams,
+                FileName = job.InputFileName,
+                SegmentationMethod = job.JobType == JobType.ParticleSegmentation
+                    ? job.SegmentationMethod ?? SegmentationMethods.Gong : null,
+                ObjectCount = job.ObjectCount,
+                Warnings = job.Warnings,
+                Coverage = job.Coverage,
+                Purity = job.Purity,
+                CancelRequested = job.CancelRequestedAt != null
             };
 
             return coreJobDto;

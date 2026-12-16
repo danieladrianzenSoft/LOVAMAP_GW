@@ -422,13 +422,16 @@ public class JobsController : ControllerBase
 		if (job == null) return error!;
 		var jobGuid = job.Id;
 
-		var (succeeded, errorMessage, fileBytes, contentType, fileName) =
-			await _jobService.FetchJobInputFileFromCoreAsync(jobGuid, ct);
-
-		if (!succeeded || fileBytes == null)
+		var (response, errorMessage) = await _jobService.FetchJobInputFileFromCoreAsync(jobGuid, ct);
+		if (response == null)
 			return NotFound(new ApiResponse<string>(404, errorMessage ?? "Input file not available"));
 
-		return File(fileBytes, contentType ?? "image/tiff", fileName ?? $"job_{jobId}_input.tif");
+		// Core only knows its own name for the file. Old jobs have no original name.
+		HttpContext.Response.RegisterForDispose(response);
+		var extension = Path.GetExtension(response.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+		return File(await response.Content.ReadAsStreamAsync(ct),
+			response.Content.Headers.ContentType?.MediaType ?? "image/tiff",
+			job.InputFileName ?? $"job_{jobId}_input{(string.IsNullOrEmpty(extension) ? ".tif" : extension)}");
 	}
 
 	[HttpPost("{jobId}/cancel")]
