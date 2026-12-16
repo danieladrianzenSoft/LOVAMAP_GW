@@ -1,21 +1,14 @@
 import { observer } from "mobx-react-lite";
 import { FaGithub, FaMicroscope, FaProjectDiagram, FaCubes, FaEnvelope } from "react-icons/fa";
 import { ToolVersions } from "../../app/models/job";
+import { getSegmentationVersion } from "../../app/helpers/segmentationMethods";
+import VersionBadge from "./version-badge";
 
 interface RunLandingHeroProps {
 	isLoggedIn: boolean;
 	onCtaClick: () => void;
 	toolVersions?: ToolVersions | null;
 }
-
-const VersionBadge: React.FC<{ version: string | null | undefined }> = ({ version }) => {
-	if (!version) return null;
-	return (
-		<span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium tracking-wide bg-gray-100 text-gray-500 leading-none align-middle">
-			{version}
-		</span>
-	);
-};
 
 const RunLandingHero: React.FC<RunLandingHeroProps> = ({
 	isLoggedIn,
@@ -54,7 +47,7 @@ const RunLandingHero: React.FC<RunLandingHeroProps> = ({
 						<FaMicroscope className="text-xl text-gray-400" />
 						<h3 className="mt-3 text-sm font-semibold text-gray-900">
 							Particle Segmentation
-							<VersionBadge version={toolVersions?.particleSegmentation} />
+							<VersionBadge version={getSegmentationVersion(toolVersions)} />
 						</h3>
 						<p className="mt-1 text-sm text-gray-500">
 							Convert microscope TIF stacks into labeled particle data.

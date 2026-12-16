@@ -6,9 +6,13 @@ export interface TifMetadata {
 	channels: number;
 	bitsPerSample: number | null;
 	isBinary: boolean;
+	/** Width x height x slices. Null if the number of slices is not in the metadata. */
+	voxels: number | null;
 }
 
 // TIFF tag IDs we care about
+const TAG_IMAGE_WIDTH = 0x0100;
+const TAG_IMAGE_LENGTH = 0x0101;
 const TAG_IMAGE_DESCRIPTION = 0x010e;
 const TAG_BITS_PER_SAMPLE = 0x0102;
 const TAG_SAMPLES_PER_PIXEL = 0x0115;
@@ -66,7 +70,9 @@ export async function extractTifMetadata(file: File): Promise<TifMetadata> {
 		channels: 1,
 		bitsPerSample: null,
 		isBinary: false,
+		voxels: null,
 	};
+	let slices: number | null = null;
 
 	try {
 		// ── Pass 1: read file header to find IFD offset ──
@@ -245,12 +251,21 @@ export async function extractTifMetadata(file: File): Promise<TifMetadata> {
 				if (desc) {
 					console.log('[tifMetadata] ImageDescription (first 300 chars):', desc.substring(0, 300));
 					parseImageDescription(desc, result);
+					slices = parseSliceCount(desc);
 				}
 			} catch (err) {
 				console.warn('[tifMetadata] Failed to read ImageDescription:', err);
 			}
 		} else {
 			console.log('[tifMetadata] No ImageDescription tag');
+		}
+
+		if (slices != null && tags[TAG_IMAGE_WIDTH] && tags[TAG_IMAGE_LENGTH]) {
+			const readSize = async ({ type, valueOffset }: TagEntry) => {
+				const view = new DataView(await readSlice(file, valueOffset, 4));
+				return type === 3 ? view.getUint16(0, le) : view.getUint32(0, le);
+			};
+			result.voxels = slices * await readSize(tags[TAG_IMAGE_WIDTH]) * await readSize(tags[TAG_IMAGE_LENGTH]);
 		}
 
 		// ── Resolve dx/dy from XRes/YRes + unit info ──
@@ -318,6 +333,17 @@ function isUnitMicrons(unit: string | null): boolean {
 	);
 	const u = unescaped.toLowerCase().trim();
 	return /^(µm|\u00b5m|um|μm|microns?|micrometers?)$/.test(u);
+}
+
+/** Number of images in a single-channel stack. Some programs save a Z stack as time points, so those count too. */
+function parseSliceCount(desc: string): number | null {
+	if (desc.includes('<Pixels')) {
+		const z = desc.match(/SizeZ="(\d+)"/);
+		const t = desc.match(/SizeT="(\d+)"/);
+		return z ? Number(z[1]) * Number(t?.[1] ?? 1) : null;
+	}
+	const images = desc.match(/^images=(\d+)/m); // ImageJ
+	return images ? Number(images[1]) : null;
 }
 
 function parseImageDescription(desc: string, result: TifMetadata) {

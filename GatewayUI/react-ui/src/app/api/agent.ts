@@ -9,7 +9,7 @@ import { DescriptorType, DescriptorTypeToUpdate } from "../models/descriptorType
 import { Image, ImageCategory, ImageToCreate, ImageToUpdate } from "../models/image";
 import environment from "../environments/environment"
 import { Domain } from "../models/domain";
-import { Job, JobDetailed, JobForList, LovamapFromSourceJob, MeshJob, MeshStatusResponse, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
+import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, MeshStatusResponse, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
 import { ScaffoldWithMissingThumbnail } from "../models/scaffold";
 import { ParticleDiameter, PoreInfo, PoreInfoForScaffoldGroup } from "../models/poreInfo";
 import { DomainMetadata } from "../models/domainMetadata";
@@ -237,7 +237,7 @@ const Domains = {
 }
 
 const Jobs = {
-    getConfig: async (): Promise<{ maxFileSizeMb: number }> => {
+    getConfig: async (): Promise<{ maxFileSizeMb: number; biomatchaMaxFileSizeMb?: number }> => {
         const response = await axios.get('/jobs/config');
         return response.data;
     },
@@ -267,7 +267,7 @@ const Jobs = {
         const formData = new FormData();
         formData.append('TifFile', job.tifFile);
         formData.append('FluorescentLabel', job.fluorescentLabel.toString());
-        formData.append('RadiusUm', job.radiusUm.toString());
+        formData.append('DiameterUm', job.diameterUm.toString());
         formData.append('Dx', job.dx.toString());
         formData.append('Dy', job.dy.toString());
         formData.append('Dz', job.dz.toString());
@@ -276,6 +276,29 @@ const Jobs = {
         const response = await axios.post<ApiResponse<any>>(
             `/jobs/submit-segmentation-job`, formData
         );
+        return response.data;
+    },
+    /** The status code of the result is 202 if core has not confirmed the job yet. */
+    submitBiomatchaJob: async (job: BiomatchaJob) => {
+        const formData = new FormData();
+        formData.append('SubmissionId', job.submissionId);
+        formData.append('ObjectName', job.objectName);
+        formData.append('DiameterUm', job.diameterUm.toString());
+        formData.append('Dx', job.dx.toString());
+        formData.append('Dz', job.dz.toString());
+        formData.append('FluorescentLabel', job.fluorescentLabel.toString());
+        formData.append('Resolution', job.resolution);
+        formData.append('TifFile', job.tifFile);
+
+        const response = await axios.post<ApiResponse<JobForList>>(`/jobs/submit-biomatcha-job`, formData);
+        return response.data;
+    },
+    getGpuUsage: () => requests.get<ApiResponse<GpuUsage>>('/jobs/gpu-usage'),
+    getOutputs: (jobId: string) => requests.get<ApiResponse<JobOutput[]>>(`/jobs/${jobId}/outputs`),
+    getOutputFile: async (jobId: string, name: string): Promise<Blob> => {
+        const response = await axios.get(`/jobs/${jobId}/outputs/${encodeURIComponent(name)}`, {
+            responseType: 'blob'
+        });
         return response.data;
     },
     submitMeshJob: async (job: MeshJob) => {

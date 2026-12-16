@@ -1,9 +1,13 @@
 import { makeAutoObservable, runInAction } from "mobx";
 import * as signalR from "@microsoft/signalr";
 import agent from "../api/agent";
-import { Job, JobDetailed, JobForList, LovamapFromSourceJob, MeshJob, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
+import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
 import { store } from "./store";
 import environment from "../environments/environment";
+import { formatResetDate } from "../helpers/segmentationMethods";
+
+/** The server answered that it did not accept the job. With any other error, the job may exist. */
+export class SubmissionRefused extends Error {}
 
 export default class JobStore {
 	jobsRan: JobForList[] = [];
@@ -115,6 +119,58 @@ export default class JobStore {
 		}
 	};
 
+	/**
+	 * Returns whether core has confirmed the job. Throws SubmissionRefused if there is no job, and another
+	 * error if there was no answer. Never repeats the request by itself, because every run is billed.
+	 */
+	submitBiomatchaJob = async (job: BiomatchaJob): Promise<{ confirmed: boolean }> => {
+		try {
+			const response = await agent.Jobs.submitBiomatchaJob(job);
+			return { confirmed: response.statusCode !== 202 };
+		} catch (error: any) {
+			console.error('Error submitting BioMATCHA job:', error);
+			// Answers of the gateway have a status. Network errors and error pages of a proxy do not.
+			// After a 500, the job may have been sent already. The gateway uses 503 only if it was not.
+			const status = error?.isAxiosError ? undefined : error?.statusCode ?? error?.status;
+			if (typeof status === 'number' && (status < 500 || status === 503)) {
+				const resetsAt = error.data?.resetsAt;
+				const message = error.message || error.title || 'The job was not accepted.';
+				throw new SubmissionRefused(resetsAt ? `${message} Your GPU time resets on ${formatResetDate(resetsAt)}.` : message);
+			}
+			throw new Error(
+				'The server did not answer. The job may have been submitted, so check your job list first. ' +
+				'Submitting again without changes is safe: it will not start a second run.'
+			);
+		}
+	};
+
+	getGpuUsage = async (): Promise<GpuUsage | null> => {
+		try {
+			return (await agent.Jobs.getGpuUsage()).data ?? null;
+		} catch (error) {
+			console.error('Error fetching GPU usage:', error);
+			return null;
+		}
+	};
+
+	getOutputs = async (jobId: string): Promise<JobOutput[]> => {
+		try {
+			return (await agent.Jobs.getOutputs(jobId)).data ?? [];
+		} catch (error) {
+			console.error('Error fetching output files:', error);
+			return [];
+		}
+	};
+
+	getOutputFile = async (jobId: string, name: string): Promise<Blob | null> => {
+		try {
+			return await agent.Jobs.getOutputFile(jobId, name);
+		} catch (error) {
+			console.error('Error fetching output file:', error);
+			return null;
+		}
+	};
+
 	submitMeshJob = async (job: MeshJob): Promise<any | null> => {
 		try {
 			const response = await agent.Jobs.submitMeshJob(job);
@@ -167,23 +223,26 @@ export default class JobStore {
 		}
 	}
 
-	cancelJob = async (jobId: string): Promise<boolean> => {
+	/** Returns an error message, or null if the job was cancelled. */
+	cancelJob = async (jobId: string): Promise<string | null> => {
 		try {
-			await agent.Jobs.cancelJob(jobId);
+			const response = await agent.Jobs.cancelJob(jobId);
+			// 202: the final status follows, and can still be Completed
+			const change = response.statusCode === 202 ? { cancelRequested: true } : { status: 'Stopped' };
 			runInAction(() => {
 				const index = this.jobsRan.findIndex((j) => j.id === jobId);
 				if (index !== -1) {
 					this.jobsRan = [
 						...this.jobsRan.slice(0, index),
-						{ ...this.jobsRan[index], status: 'Stopped' },
+						{ ...this.jobsRan[index], ...change },
 						...this.jobsRan.slice(index + 1),
 					];
 				}
 			});
-			return true;
-		} catch (error) {
+			return null;
+		} catch (error: any) {
 			console.error('Error cancelling job:', error);
-			return false;
+			return error?.message || 'The job could not be cancelled.';
 		}
 	}
 

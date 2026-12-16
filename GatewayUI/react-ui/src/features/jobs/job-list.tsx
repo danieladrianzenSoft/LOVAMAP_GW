@@ -10,6 +10,9 @@ import { formatDate } from '../../app/utils/format-date';
 import JobDetail from './job-detail';
 import { FaArrowLeft, FaSpinner } from 'react-icons/fa';
 import JobTable from './job-table';
+import VersionBadge from './version-badge';
+import { getSegmentationVersion } from '../../app/helpers/segmentationMethods';
+import toast from 'react-hot-toast';
 
 const BetaBadge: React.FC = () => (
 	<span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide bg-amber-100 text-amber-700 leading-none align-middle">
@@ -17,20 +20,11 @@ const BetaBadge: React.FC = () => (
 	</span>
 );
 
-const VersionBadge: React.FC<{ version: string | null | undefined }> = ({ version }) => {
-	if (!version) return null;
-	return (
-		<span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium tracking-wide bg-gray-100 text-gray-500 leading-none align-middle">
-			{version}
-		</span>
-	);
-};
-
 const getVersionForMode = (mode: string, versions: ToolVersions | null): string | null => {
 	if (!versions) return null;
 	switch (mode) {
 		case 'lovamap': return versions.lovamap;
-		case 'segmentation': return versions.particleSegmentation;
+		case 'segmentation': return getSegmentationVersion(versions);
 		case 'mesh': return versions.segmentationWorkflows;
 		default: return null;
 	}
@@ -88,7 +82,8 @@ const JobListIndex: React.FC<{
 	const { jobStore } = useStore();
 
 	const handleCancelJob = useCallback(async (jobId: string) => {
-		await jobStore.cancelJob(jobId);
+		const error = await jobStore.cancelJob(jobId);
+		if (error) toast.error(error);
 	}, [jobStore]);
 	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -218,7 +213,7 @@ const LovamapFormView: React.FC<{ onSubmitted: () => void; toolVersions: ToolVer
 
 const SegmentationFormView: React.FC<{ onSubmitted: () => void; toolVersions: ToolVersions | null }> = ({ onSubmitted, toolVersions }) => (
 	<>
-		<PageHeader title={<>Particle Segmentation<VersionBadge version={toolVersions?.particleSegmentation} /></>} backTo="/jobs" />
+		<PageHeader title={<>Particle Segmentation<VersionBadge version={getSegmentationVersion(toolVersions)} /></>} backTo="/jobs" />
 		<RunSegmentation onJobSubmitted={onSubmitted} />
 	</>
 );
@@ -236,19 +231,39 @@ const JobDetailView: React.FC<{ jobs: JobForList[]; onDownloadResults: (jobId: s
 	const navigate = useNavigate();
 	const { jobStore } = useStore();
 	const [fullJob, setFullJob] = useState<JobDetailed | null>(null);
+	const [notFound, setNotFound] = useState(false);
 
 	// Resolve full GUID from the list (URL may be truncated)
 	const listJob = jobs.find((j) => j.id.startsWith(jobId ?? ''));
 	const resolvedId = listJob?.id ?? jobId;
 
-	useEffect(() => {
+	const refresh = useCallback(async () => {
 		if (!resolvedId) return;
-		jobStore.getJobById(resolvedId).then((j) => {
-			if (j) setFullJob(j);
-		});
+		const j = await jobStore.getJobById(resolvedId);
+		if (j) setFullJob(j);
+		setNotFound(!j);
 	}, [resolvedId, jobStore]);
 
+	useEffect(() => { refresh(); }, [refresh]);
+
+	// Keep the page up to date until the job has its final status
+	const isActive = fullJob?.status === 'Pending' || fullJob?.status === 'Running';
+	useEffect(() => {
+		if (!isActive) return;
+		const timer = setInterval(refresh, 5000);
+		return () => clearInterval(timer);
+	}, [isActive, refresh]);
+
 	const job = fullJob ?? (listJob as any as JobDetailed | null);
+
+	if (!job && notFound) {
+		return (
+			<>
+				<PageHeader title="Job Details" backTo="/jobs" />
+				<p className="text-sm text-gray-500">Job not found.</p>
+			</>
+		);
+	}
 
 	if (!job) {
 		return (
@@ -263,6 +278,7 @@ const JobDetailView: React.FC<{ jobs: JobForList[]; onDownloadResults: (jobId: s
 			job={job}
 			onBack={() => navigate('/jobs')}
 			onJobSubmitted={onJobSubmitted}
+			onJobChanged={refresh}
 			formatDate={formatDate}
 			onDownloadResults={onDownloadResults}
 		/>

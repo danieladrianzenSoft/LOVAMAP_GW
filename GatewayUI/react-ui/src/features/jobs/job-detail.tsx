@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FaArrowLeft, FaDownload, FaExpand, FaSpinner, FaStop } from "react-icons/fa";
-import { JobDetailed, PreviewInfo } from "../../app/models/job";
+import { JobDetailed, JobOutput, PreviewInfo } from "../../app/models/job";
+import {
+  OBJECT_NAMES, SEGMENTATION_METHODS, getDiameter, getResultFileName, isRunTimeout,
+} from "../../app/helpers/segmentationMethods";
+import toast from "react-hot-toast";
 import { useStore } from "../../app/stores/store";
 import { downloadScaffoldGroupAsExcel, triggerDownload } from "../../app/common/excel-generator/excel-generator";
 import JobMeshViewer from "./job-mesh-viewer";
@@ -13,6 +17,7 @@ type Props = {
   job: JobDetailed;
   onBack: () => void;
   onJobSubmitted?: () => void;
+  onJobChanged?: () => void;
   formatDate: (d: any) => string;
   onDownloadResults: (jobId: string, suggestedFileName?: string) => Promise<void>;
 };
@@ -29,12 +34,30 @@ const Row: React.FC<{ label: React.ReactNode; value?: React.ReactNode }> = ({
   </div>
 );
 
+const saveBlob = (blob: Blob, fileName: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+};
+
+const formatSize = (bytes: number) =>
+  bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+
+/** A quality value from 0 to 1. Null means not available, not 0. */
+const formatQuality = (value: number | null | undefined) =>
+  value == null ? <span className="text-gray-400">not available</span> : `${Math.round(value * 100)}%`;
+
 const CLUSTER_EXTERIOR_PORES_HELP =
   'Merges boundary pores connected through surface pathways into a single pore. ' +
   'Can give a more realistic picture near the domain boundary, but produces a few ' +
   'very large merged pores that can skew size statistics.';
 
-const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, onDownloadResults }) => {
+const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged, formatDate, onDownloadResults }) => {
   const { jobStore, scaffoldGroupStore, userStore } = useStore();
   const [savedScaffoldGroupId, setSavedScaffoldGroupId] = useState<number | null>(null);
   const canDownload =
@@ -44,7 +67,10 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
   const isLovamap = job.jobType === "Lovamap";
   const isMeshProcessing = job.jobType === "MeshProcessing";
   const showMeshSection = canDownload && (isSegmentation || isLovamap || isMeshProcessing);
-  const canRunLovamap = canDownload && isSegmentation;
+  const isBiomatcha = job.segmentationMethod === "biomatcha";
+  const foundNothing = job.objectCount === 0;
+  const canRunLovamap = canDownload && isSegmentation && !foundNothing;
+  const isCancelling = job.cancelRequested === true && (job.status === 'Pending' || job.status === 'Running');
 
   const isAdmin = userStore.user?.roles?.includes('administrator') ?? false;
 
@@ -75,6 +101,8 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
   const [meshError, setMeshError] = useState<string | null>(null);
   const [showMesh, setShowMesh] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [outputs, setOutputs] = useState<JobOutput[]>([]);
+  const [outputDownloading, setOutputDownloading] = useState<string | null>(null);
   const [inputDownloading, setInputDownloading] = useState(false);
 
   const [particleMeshBlobUrl, setParticleMeshBlobUrl] = useState<string | null>(null);
@@ -270,6 +298,10 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
     fetchPreviews();
   }, [isSegmentation, job.status, job.id, jobStore]);
 
+  useEffect(() => {
+    if (isBiomatcha && canDownload) jobStore.getOutputs(job.id).then(setOutputs);
+  }, [isBiomatcha, canDownload, job.id, jobStore]);
+
   const fetchMesh = useCallback(async () => {
     if (meshBlobUrl) {
       setShowMesh((v) => !v);
@@ -394,7 +426,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
         }
       } catch {
         // fall back to normal download on parse error
-        const fileName = job.fileName ? `${job.fileName}.json` : `${job.id}_results.json`;
+        const fileName = getResultFileName(job.id, job.fileName, 'json');
         await onDownloadResults(job.id, fileName);
       } finally {
         setResultsLoading(false);
@@ -402,7 +434,8 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
       return;
     }
 
-    const fileName = job.fileName ? `${job.fileName}.json` : `${job.id}_results.json`;
+    // Without objects the result is the labels image
+    const fileName = getResultFileName(job.id, job.fileName, isBiomatcha && foundNothing ? 'tif' : 'json');
     await onDownloadResults(job.id, fileName);
   };
 
@@ -568,6 +601,13 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
 
         <div className="px-5 py-4">
           <Row label="Type" value={job.jobType ?? undefined} />
+          {job.segmentationMethod && (
+            <Row
+              label="Method"
+              value={`${SEGMENTATION_METHODS[job.segmentationMethod].label} (${SEGMENTATION_METHODS[job.segmentationMethod].tool})`}
+            />
+          )}
+          {job.fileName && <Row label="File" value={job.fileName} />}
           {isAdmin && job.creatorEmail && (
             <Row label="Owner" value={job.creatorEmail} />
           )}
@@ -580,7 +620,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
                     {job.status === 'Failed' ? (
                       <span className="text-red-600 font-medium">{job.status}</span>
                     ) : (
-                      <span>{job.status}</span>
+                      <span>{isCancelling ? 'Cancelling' : job.status}</span>
                     )}
                     {(job.status === 'Pending' || job.status === 'Running') && (
                       <span className="text-gray-400">
@@ -588,16 +628,19 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
                       </span>
                     )}
                   </span>
-                  {(job.status === 'Pending' || job.status === 'Running') && (
+                  {(job.status === 'Pending' || job.status === 'Running') && !isCancelling && (
                     <button
                       className="button-outline text-sm px-3 py-1 flex items-center gap-1 text-red-600 border-red-300 hover:bg-red-50"
                       disabled={cancelling}
                       onClick={async () => {
                         if (!window.confirm('Are you sure you want to cancel this job?')) return;
                         setCancelling(true);
-                        const success = await jobStore.cancelJob(job.id);
+                        const error = await jobStore.cancelJob(job.id);
                         setCancelling(false);
-                        if (success) onBack();
+                        if (error) toast.error(error);
+                        // The final status of a BioMATCHA job follows, so stay to show it
+                        if (error || isBiomatcha) onJobChanged?.();
+                        else onBack();
                       }}
                     >
                       {cancelling ? <FaSpinner className="animate-spin" /> : <FaStop className="w-3 h-3" />}
@@ -639,6 +682,11 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
                 {job.status === 'Failed' && job.errorMessage && (
                   <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
                     <p className="text-sm text-red-700">{job.errorMessage}</p>
+                    {isBiomatcha && isRunTimeout(job.errorMessage) && (
+                      <p className="text-sm text-red-600 mt-2">
+                        The run reached the 1-hour limit and was stopped. Try a smaller or cropped image. The time used still counts towards your monthly GPU time.
+                      </p>
+                    )}
                     {job.errorMessage.includes('[INPUT]') && job.errorMessage.includes('Missing required parameters') && (
                       <p className="text-sm text-red-600 mt-2">
                         This is an input error — the job will not retry. Please resubmit with the missing parameters filled in. You can find voxel dimension values (dx, dy, dz) in your microscope acquisition settings.
@@ -654,20 +702,26 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
               label="Inputs"
               value={(() => {
                 const params = job.segmentationParams;
-                const fmt = (v: string | undefined) => v != null ? Number(Number(v).toFixed(4)) : '?';
+                const fmt = (v: string | number | undefined) => v != null ? Number(Number(v).toFixed(4)) : '?';
                 return (
                   <div className="text-sm text-gray-800 space-y-1">
                     {params && (
                       <>
                         <p>
                           <span className="text-gray-500">Voxel size (µm):</span>{' '}
-                          dx = {fmt(params.dx)}, dy = {fmt(params.dy)}, dz = {fmt(params.dz)}
+                          dx = {fmt(params.dx)}, dy = {fmt(isBiomatcha ? params.dx : params.dy)}, dz = {fmt(params.dz)}
                         </p>
                         <p>
                           <span className="text-gray-500">Fluorescent label:</span> {params.fluorescentLabel ?? '?'}
                           {' | '}
-                          <span className="text-gray-500">Radius (µm):</span> {params.radiusUm ?? '?'}
+                          <span className="text-gray-500">Diameter (µm):</span> {getDiameter(params) ?? '?'}
                         </p>
+                        {params.objectName && (
+                          <p>
+                            <span className="text-gray-500">Object type:</span>{' '}
+                            {OBJECT_NAMES[params.objectName as keyof typeof OBJECT_NAMES] ?? params.objectName}
+                          </p>
+                        )}
                         {params.resolution && (
                           <p>
                             <span className="text-gray-500">Resolution:</span>{' '}
@@ -711,6 +765,27 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
           {job.sourceJobId && (
             <Row label="Derived From" value={job.sourceJobId} />
           )}
+          {isBiomatcha && job.status === 'Completed' && (
+            <Row
+              label="Quality"
+              value={
+                <div className="space-y-2">
+                  {job.warnings && job.warnings.length > 0 && (
+                    <ul className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700 space-y-1">
+                      {job.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                    </ul>
+                  )}
+                  <p>
+                    <span className="text-gray-500">Objects found:</span> {job.objectCount ?? '?'}
+                    {' | '}
+                    <span className="text-gray-500">Coverage:</span> {formatQuality(job.coverage)}
+                    {' | '}
+                    <span className="text-gray-500">Purity:</span> {formatQuality(job.purity)}
+                  </p>
+                </div>
+              }
+            />
+          )}
           <Row
             label="Results"
             value={
@@ -728,6 +803,35 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
               ) : undefined
             }
           />
+
+          {outputs.length > 0 && (
+            <Row
+              label="All result files"
+              value={
+                <ul className="space-y-1">
+                  {outputs.map(({ name, displayName, size }) => (
+                    <li key={name}>
+                      <button
+                        className="inline-flex items-center gap-2 text-left text-link-100 hover:underline disabled:opacity-50"
+                        disabled={outputDownloading != null}
+                        onClick={async () => {
+                          setOutputDownloading(name);
+                          const blob = await jobStore.getOutputFile(job.id, name);
+                          setOutputDownloading(null);
+                          if (blob) saveBlob(blob, displayName);
+                          else toast.error('The file could not be downloaded.');
+                        }}
+                      >
+                        {outputDownloading === name ? <FaSpinner className="animate-spin w-3 h-3" /> : <FaDownload className="w-3 h-3" />}
+                        {displayName}
+                      </button>
+                      <span className="text-gray-400"> {formatSize(size)}</span>
+                    </li>
+                  ))}
+                </ul>
+              }
+            />
+          )}
 
           {showMeshSection && isLovamap && (
             <>
@@ -875,7 +979,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement("a");
                         a.href = url;
-                        a.download = previewInfo.filename || `job_${job.id}_input.tif`;
+                        a.download = job.fileName || `job_${job.id}_input.tif`;
                         document.body.appendChild(a);
                         a.click();
                         a.remove();
@@ -890,6 +994,13 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, formatDate, o
                   </button>
                 </div>
               }
+            />
+          )}
+
+          {canDownload && isSegmentation && foundNothing && (
+            <Row
+              label="LOVAMAP Analysis"
+              value={<span className="text-sm text-gray-400">Not available, because no objects were found</span>}
             />
           )}
 

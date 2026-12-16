@@ -9,6 +9,8 @@ export interface Job {
 	clusterExteriorPores?: boolean;
 }
 
+export type SegmentationMethod = 'gong' | 'biomatcha';
+
 export interface JobForList {
 	id: string;
 	submittedAt: string;
@@ -19,6 +21,10 @@ export interface JobForList {
 	scaffoldId?: number;
 	creatorEmail?: string;
 	errorMessage?: string | null;
+	fileName?: string | null;
+	segmentationMethod?: SegmentationMethod | null;
+	objectCount?: number | null;
+	cancelRequested?: boolean;
 }
 
 export interface JobDetailed {
@@ -33,19 +39,56 @@ export interface JobDetailed {
 	scaffoldGroupId?: number;
 	scaffoldId?: number;
 	errorMessage?: string | null;
-	segmentationParams?: Record<string, string> | null;
+	segmentationParams?: Record<string, string | number> | null;
+	segmentationMethod?: SegmentationMethod | null;
+	objectCount?: number | null; // this and the next ones: BioMATCHA only
+	warnings?: string[] | null;
+	coverage?: number | null; // null: not available, not 0
+	purity?: number | null; // null: not available, not 0
+	cancelRequested?: boolean;
 	creatorId?: string;
 	creatorEmail?: string;
 }
 
 export interface SegmentationJob {
+	method: 'gong';
 	tifFile: File;
 	fluorescentLabel: number; // 0 or 1
-	radiusUm: number;
+	diameterUm: number;
 	dx: number;
 	dy: number;
 	dz: number;
 	resolution: 'normal' | 'high';
+}
+
+export type ObjectName = 'microgel' | 'cell' | 'nucleus';
+
+export interface BiomatchaJob {
+	method: 'biomatcha';
+	/** Sent again with a repeated submission, so that it cannot start a second billed run. */
+	submissionId: string;
+	tifFile: File;
+	objectName: ObjectName;
+	fluorescentLabel: number; // 0 or 1
+	diameterUm: number;
+	dx: number; // pixels are square
+	dz: number;
+	resolution: 'normal' | 'high';
+}
+
+/** Cloud GPU time of the user in this calendar month (UTC). */
+export interface GpuUsage {
+	usedSeconds: number;
+	inFlightSeconds: number;
+	limitSeconds: number;
+	remainingSeconds: number;
+	resetsAt: string;
+}
+
+export interface JobOutput {
+	name: string;
+	displayName: string;
+	size: number;
 }
 
 export interface MeshJob {
@@ -86,10 +129,11 @@ export interface ToolVersions {
 	lovamap: string | null;
 	segmentationWorkflows: string | null;
 	particleSegmentation: string | null;
+	biomatcha?: { modalConfigured: boolean } | null;
 }
 
 export interface PreviewInfo {
-	filename: string;
+	filename: string; // core's internal name, do not show it
 	dimensions: { x: number; y: number; z: number };
 	voxel_size: { dx: number | null; dy: number | null; dz: number | null };
 	voxel_size_sources: { dx: string; dy: string; dz: string };

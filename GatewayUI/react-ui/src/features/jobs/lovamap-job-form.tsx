@@ -134,7 +134,7 @@ const LovamapJobForm: React.FC<Props> = ({ segmentationJobs, onUploadSubmit, onS
 	const canSubmitSource = mode === 'source' && selectedJob && !isSubmitting;
 
 	const formatJobLabel = (job: JobForList) =>
-		`Segmentation — ${formatDate(job.submittedAt)} — ${job.id.substring(0, 8)}`;
+		`${job.fileName || 'Segmentation'} — ${formatDate(job.submittedAt)} — ${job.id.substring(0, 8)}`;
 
 	return (
 		<div className="space-y-6">

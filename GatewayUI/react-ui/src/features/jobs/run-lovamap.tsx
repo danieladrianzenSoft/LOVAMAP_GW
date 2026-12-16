@@ -21,7 +21,8 @@ const RunLovamap: React.FC<RunLovamapProps> = ({ onJobSubmitted }) => {
 					jobs.filter(
 						(j) =>
 							j.jobType === 'ParticleSegmentation' &&
-							(j.status ?? '').toLowerCase() === 'completed'
+							(j.status ?? '').toLowerCase() === 'completed' &&
+							j.objectCount !== 0 // nothing to analyze
 					)
 				);
 			}

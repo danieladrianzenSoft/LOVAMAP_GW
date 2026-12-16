@@ -7,6 +7,7 @@ import DataTable, { DataTableColumn } from "../../app/common/data-table/data-tab
 import PaginationControls from "../../app/common/pagination-controls/pagination-controls";
 import ElapsedTime from "./elapsed-time";
 import { formatDate } from "../../app/utils/format-date";
+import { SEGMENTATION_METHODS } from "../../app/helpers/segmentationMethods";
 
 export const formatJobType = (jobType?: string): string => {
 	switch (jobType) {
@@ -126,7 +127,16 @@ const JobTable: React.FC<JobTableProps> = observer(({
 	const jobColumns: DataTableColumn<JobForList>[] = [
 		{ header: '#', render: (_job, index) => pageOffset + index + 1 },
 		{ header: 'Id', render: (job) => job.id },
-		{ header: 'Type', render: (job) => formatJobType(job.jobType) },
+		{ header: 'Type', render: (job) => (
+			<span className="inline-flex items-center gap-2">
+				{formatJobType(job.jobType)}
+				{job.segmentationMethod && (
+					<span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-500 whitespace-nowrap">
+						{SEGMENTATION_METHODS[job.segmentationMethod].label}
+					</span>
+				)}
+			</span>
+		) },
 		{ header: 'Date', render: (job) => formatDate(job.submittedAt) },
 		{
 			header: 'Status',
@@ -134,13 +144,13 @@ const JobTable: React.FC<JobTableProps> = observer(({
 				const isActive = job.status === 'Pending' || job.status === 'Running';
 				return (
 					<span className="inline-flex items-center gap-2">
-						{job.status}
+						{isActive && job.cancelRequested ? 'Cancelling' : job.status}
 						{isActive && (
 							<>
 								<span className="text-gray-400">
 									<ElapsedTime since={job.submittedAt} />
 								</span>
-								{onCancelJob && <CancelButton jobId={job.id} onCancel={onCancelJob} />}
+								{onCancelJob && !job.cancelRequested && <CancelButton jobId={job.id} onCancel={onCancelJob} />}
 							</>
 						)}
 					</span>

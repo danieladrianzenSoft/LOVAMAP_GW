@@ -2,60 +2,86 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { FaSpinner, FaCheckCircle, FaExclamationTriangle, FaTimes } from 'react-icons/fa';
 import { extractTifMetadata, TifMetadata } from '../../app/helpers/tifMetadata';
-import { SegmentationJob } from '../../app/models/job';
+import { BiomatchaJob, GpuUsage, ObjectName, SegmentationJob, SegmentationMethod } from '../../app/models/job';
+import {
+	BIOMATCHA_VOXEL_WARNING, OBJECT_NAMES, SEGMENTATION_METHODS, formatGpuUsage, formatResetDate, hasSquarePixels,
+} from '../../app/helpers/segmentationMethods';
 import agent from '../../app/api/agent';
+import VersionBadge from './version-badge';
 
 interface Props {
-	onSubmit: (job: SegmentationJob) => Promise<void>;
+	/** Resolves to false if there is certainly no job, so the next attempt is a new submission. */
+	onSubmit: (job: SegmentationJob | BiomatchaJob) => Promise<boolean>;
+	biomatchaAvailable?: boolean;
+	gongVersion?: string | null;
+	gpuUsage?: GpuUsage | null;
 }
 
-/** Fallback if the config endpoint is unreachable */
-const DEFAULT_MAX_FILE_SIZE_MB = 500;
+/** Like crypto.randomUUID, which browsers only offer on https and localhost. */
+const newId = (): string => {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	bytes[6] = (bytes[6] & 0x0f) | 0x40;
+	bytes[8] = (bytes[8] & 0x3f) | 0x80;
+	const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+	return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+};
 
-const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
+const parsePositive = (value: string): number | null => {
+	const number = parseFloat(value);
+	return number > 0 ? number : null;
+};
+
+/** The largest limit is 1 GiB, which is 1073 MB */
+const formatLimit = (mb: number): string => mb >= 1000 ? `${Math.floor(mb / 1000)} GB` : `${mb} MB`;
+
+/** Fallback if the config endpoint is unreachable */
+const DEFAULT_MAX_FILE_SIZE_MB = { gong: 500, biomatcha: 1024 };
+
+const SegmentationJobForm: React.FC<Props> = ({
+	onSubmit, biomatchaAvailable = false, gongVersion, gpuUsage,
+}) => {
+	const [method, setMethod] = useState<SegmentationMethod>('gong');
+	const isBiomatcha = method === 'biomatcha';
 	const [file, setFile] = useState<File | null>(null);
 	const [metadata, setMetadata] = useState<TifMetadata | null>(null);
 	const [isExtracting, setIsExtracting] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [fileSizeError, setFileSizeError] = useState(false);
-	const [maxFileSizeMb, setMaxFileSizeMb] = useState(DEFAULT_MAX_FILE_SIZE_MB);
+	const [maxFileSizesMb, setMaxFileSizesMb] = useState(DEFAULT_MAX_FILE_SIZE_MB);
 
 	// Form fields
 	const [dx, setDx] = useState<string>('');
 	const [dy, setDy] = useState<string>('');
 	const [dz, setDz] = useState<string>('');
 	const [fluorescentLabel, setFluorescentLabel] = useState<number>(1);
-	const [radiusUm, setRadiusUm] = useState<string>('');
+	const [diameterUm, setDiameterUm] = useState<string>('');
+	const [objectName, setObjectName] = useState<ObjectName>('microgel');
 	const [resolution, setResolution] = useState<'normal' | 'high'>('normal');
 	const [submitAttempted, setSubmitAttempted] = useState(false);
 
 	const fileInputRef = useRef<HTMLInputElement>(null);
+	const submittingRef = useRef(false); // also stops a second click before the button is disabled
+	const lastSubmission = useRef<{ file: File; settings: string; id: string } | null>(null);
 
 	// Fetch server config on mount
 	useEffect(() => {
 		agent.Jobs.getConfig()
 			.then((cfg) => {
-				if (cfg?.maxFileSizeMb > 0) setMaxFileSizeMb(cfg.maxFileSizeMb);
+				setMaxFileSizesMb((sizes) => ({
+					gong: cfg?.maxFileSizeMb || sizes.gong,
+					biomatcha: cfg?.biomatchaMaxFileSizeMb || sizes.biomatcha,
+				}));
 			})
 			.catch(() => {
 				// keep default
 			});
 	}, []);
 
-	const maxFileSizeBytes = maxFileSizeMb * 1_000_000;
+	const maxFileSizeMb = maxFileSizesMb[method];
+	const fileSizeError = file != null && file.size > maxFileSizeMb * 1_000_000;
 
 	const handleFile = useCallback(async (selectedFile: File) => {
 		setSubmitAttempted(false);
-
-		if (selectedFile.size > maxFileSizeBytes) {
-			setFile(selectedFile);
-			setFileSizeError(true);
-			setMetadata(null);
-			return;
-		}
-
 		setFile(selectedFile);
-		setFileSizeError(false);
 		setIsExtracting(true);
 		try {
 			const meta = await extractTifMetadata(selectedFile);
@@ -69,7 +95,7 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 		} finally {
 			setIsExtracting(false);
 		}
-	}, [maxFileSizeBytes]);
+	}, []);
 
 	const onDrop = useCallback((accepted: File[]) => {
 		if (accepted.length > 0) handleFile(accepted[0]);
@@ -89,61 +115,111 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 	const handleClear = () => {
 		setFile(null);
 		setMetadata(null);
-		setFileSizeError(false);
 		setDx('');
 		setDy('');
 		setDz('');
-		setRadiusUm('');
+		setDiameterUm('');
 		setSubmitAttempted(false);
 	};
 
 	const handleSubmit = async () => {
 		setSubmitAttempted(true);
-		if (!file || fileSizeError || !radiusUm || !dx || !dy || !dz) return;
+		const size = { dx: parsePositive(dx), dy: parsePositive(dy), dz: parsePositive(dz) };
+		const diameter = parsePositive(diameterUm);
+		if (!canSubmit || submittingRef.current || !file || !size.dx || !size.dz || !diameter) return;
 
-		const parsedDx = parseFloat(dx);
-		const parsedDy = parseFloat(dy);
-		const parsedDz = parseFloat(dz);
-		const parsedRadius = parseFloat(radiusUm);
+		const settings = { tifFile: file, fluorescentLabel, diameterUm: diameter, resolution, dx: size.dx, dz: size.dz };
+		let job: SegmentationJob | BiomatchaJob;
+		if (isBiomatcha) {
+			// The same submission keeps its ID when it is repeated. Any change makes it a new one.
+			const key = JSON.stringify({ ...settings, tifFile: null, objectName });
+			const last = lastSubmission.current;
+			const id = last?.file === file && last.settings === key ? last.id : newId();
+			lastSubmission.current = { file, settings: key, id };
+			job = { method: 'biomatcha', submissionId: id, objectName, ...settings };
+		} else {
+			if (!size.dy) return;
+			job = { method: 'gong', ...settings, dy: size.dy };
+		}
 
-		if (isNaN(parsedDx) || parsedDx <= 0 || isNaN(parsedDy) || parsedDy <= 0 || isNaN(parsedDz) || parsedDz <= 0) return;
-		if (isNaN(parsedRadius) || parsedRadius <= 0) return;
-
+		submittingRef.current = true;
 		setIsSubmitting(true);
 		try {
-			const job: SegmentationJob = {
-				tifFile: file,
-				fluorescentLabel,
-				radiusUm: parsedRadius,
-				dx: parsedDx,
-				dy: parsedDy,
-				dz: parsedDz,
-				resolution,
-			};
-			await onSubmit(job);
+			if (!await onSubmit(job)) lastSubmission.current = null;
 		} finally {
+			submittingRef.current = false;
 			setIsSubmitting(false);
 		}
 	};
 
 	const hasChannelError = metadata != null && metadata.channels !== 1;
-	const missingDimensions = !dx || !dy || !dz;
-	const canSubmit = file && !fileSizeError && radiusUm && dx && dy && dz && !isExtracting && !isSubmitting && !hasChannelError;
+	const hasPixelShapeError = isBiomatcha && metadata != null && !hasSquarePixels(metadata.dx, metadata.dy);
+	const mayTakeTooLong = isBiomatcha && metadata?.voxels != null && metadata.voxels > BIOMATCHA_VOXEL_WARNING;
+	const diameter = parsePositive(diameterUm);
+	const missingDimensions = !dx || !dz || (!isBiomatcha && !dy);
+	const canSubmit = file && !fileSizeError && diameterUm && !missingDimensions && !isExtracting && !isSubmitting
+		&& !hasChannelError && !hasPixelShapeError;
 
 	// Helpers for the metadata summary
 	const dxFromMeta = metadata?.dx != null;
-	const dyFromMeta = metadata?.dy != null;
+	const dyFromMeta = metadata?.dy != null || (isBiomatcha && dxFromMeta); // square pixels: only dx is needed
 	const dzFromMeta = metadata?.dz != null;
 	const allDimsFromMeta = dxFromMeta && dyFromMeta && dzFromMeta;
-	const noDimsFromMeta = !dxFromMeta && !dyFromMeta && !dzFromMeta;
+	const noDimsFromMeta = metadata?.dx == null && metadata?.dy == null && metadata?.dz == null;
 	const missingFromMeta = [
 		...(!dxFromMeta ? ['dx'] : []),
-		...(!dyFromMeta ? ['dy'] : []),
+		...(!dyFromMeta && !isBiomatcha ? ['dy'] : []),
 		...(!dzFromMeta ? ['dz'] : []),
 	];
 
 	return (
 		<div className="space-y-6">
+			{/* ── Method ── */}
+			{biomatchaAvailable && (
+				<fieldset disabled={isSubmitting}>
+					<legend className="text-sm font-medium text-gray-700 mb-2">Segmentation method</legend>
+					<div className="grid gap-3 md:grid-cols-2">
+						{(['gong', 'biomatcha'] as const).map((m) => (
+							<label key={m} className={`flex items-start gap-3 p-4 border rounded-lg cursor-pointer transition-colors text-sm ${
+								method === m ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
+							}`}>
+								<input
+									type="radio"
+									name="segmentationMethod"
+									value={m}
+									checked={method === m}
+									onChange={() => setMethod(m)}
+									className="mt-0.5 text-blue-600"
+								/>
+								<span className="space-y-1">
+									<span className="block">
+										<span className="font-medium text-gray-800">{SEGMENTATION_METHODS[m].label}</span>
+										<span className="text-gray-400"> · {SEGMENTATION_METHODS[m].tool}</span>
+										{m === 'gong' && <VersionBadge version={gongVersion} />}
+									</span>
+									<span className="block text-gray-500">
+										{m === 'gong'
+											? 'Best for binarized images.'
+											: 'AI model for microgels, cells or nuclei. Runs on a cloud GPU.'}
+										{' '}Up to {formatLimit(maxFileSizesMb[m])}.
+									</span>
+									{m === 'biomatcha' && gpuUsage && (
+										<span className={`block text-xs ${gpuUsage.remainingSeconds > 0 ? 'text-gray-500' : 'text-amber-700'}`}>
+											{formatGpuUsage(gpuUsage)}, resets on {formatResetDate(gpuUsage.resetsAt)}
+										</span>
+									)}
+								</span>
+							</label>
+						))}
+					</div>
+					{isBiomatcha && (
+						<p className="text-xs text-gray-500 mt-2">
+							A run can take at most 1 hour and is stopped after that. The time used counts towards your monthly GPU time, also if the run fails.
+						</p>
+					)}
+				</fieldset>
+			)}
+
 			{/* ── Step 1: File Upload ── */}
 			{!file ? (
 				<div className="space-y-4">
@@ -154,11 +230,13 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 							<ul className="list-disc list-inside space-y-1 text-gray-500">
 								<li><strong>Format:</strong> .tif or .tiff (3D image stack with multiple z-slices)</li>
 								<li><strong>Channels:</strong> single-channel only</li>
-								<li><strong>Binarization:</strong> image should be binarized (black & white) — if not, the server will attempt to verify</li>
-								<li><strong>Max file size:</strong> {maxFileSizeMb} MB</li>
+								{isBiomatcha
+									? <li><strong>Pixels:</strong> square (dx equals dy)</li>
+									: <li><strong>Binarization:</strong> image should be binarized (black & white) — if not, the server will attempt to verify</li>}
+								<li><strong>Max file size:</strong> {formatLimit(maxFileSizeMb)}</li>
 							</ul>
 							<p className="text-gray-400 text-xs pt-1">
-								Voxel dimensions (dx, dy, dz) will be read from the file metadata when available. If any values are missing, you will be prompted to enter them manually.
+								Voxel dimensions ({isBiomatcha ? 'dx, dz' : 'dx, dy, dz'}) will be read from the file metadata when available. If any values are missing, you will be prompted to enter them manually.
 							</p>
 						</div>
 					</div>
@@ -211,7 +289,7 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 								<p className="font-medium">File too large</p>
 								<p>
 									This file is {(file.size / (1024 * 1024)).toFixed(0)} MB, which exceeds
-									the server limit of {maxFileSizeMb} MB. You can try compressing the TIF
+									the server limit of {formatLimit(maxFileSizeMb)}. You can try compressing the TIF
 									(e.g. LZW compression in ImageJ/Fiji), cropping the volume, or
 									downsampling to reduce the file size.
 								</p>
@@ -243,7 +321,7 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 											: <><FaExclamationTriangle /> {metadata.channels} channels — must be 1</>
 										}
 									</span>
-									<span className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full ${
+									{!isBiomatcha && <span className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full ${
 										metadata.isBinary
 											? 'bg-green-100 text-green-700'
 											: 'bg-yellow-100 text-yellow-700'
@@ -252,15 +330,32 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 											? <><FaCheckCircle /> Binarized</>
 											: <><FaExclamationTriangle /> Binarization unconfirmed — will be verified on submission</>
 										}
-									</span>
+									</span>}
 								</div>
 
 								{metadata.channels !== 1 && (
 									<div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2.5">
-										This file has {metadata.channels} channels. Particle segmentation requires a single-channel binarized image. Please preprocess your image and try again.
+										This file has {metadata.channels} channels. Particle segmentation requires a single-channel {isBiomatcha ? '' : 'binarized '}image. Please preprocess your image and try again.
 									</div>
 								)}
 							</div>
+
+							{hasPixelShapeError && (
+								<div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2.5">
+									The pixels of this image are not square (dx = {metadata.dx} µm, dy = {metadata.dy} µm).
+									{' '}{SEGMENTATION_METHODS.biomatcha.label} needs square pixels. Please resample the image, or use {SEGMENTATION_METHODS.gong.label}.
+								</div>
+							)}
+
+							{mayTakeTooLong && (
+								<div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 flex gap-2 items-start">
+									<FaExclamationTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+									<span>
+										This image is large ({Math.round(metadata.voxels! / 1_000_000)} million voxels), so the run may not finish
+										within the 1-hour limit. Consider cropping or downsampling it first.
+									</span>
+								</div>
+							)}
 
 							{/* Voxel dimensions summary */}
 							<div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
@@ -287,7 +382,7 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 									<div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 flex gap-2 items-start">
 										<FaExclamationTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
 										<span>
-											No voxel dimensions could be extracted from the file metadata. Please enter dx, dy, and dz manually.
+											No voxel dimensions could be extracted from the file metadata. Please enter {isBiomatcha ? 'dx and dz' : 'dx, dy, and dz'} manually.
 										</span>
 									</div>
 								)}
@@ -295,20 +390,21 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 								{/* Per-dimension status + input */}
 								{submitAttempted && missingDimensions && (
 									<div className="text-sm text-red-600">
-										All three voxel dimensions are required to run segmentation.
+										All voxel dimensions are required to run segmentation.
 									</div>
 								)}
-								<div className="grid grid-cols-3 gap-4">
+								<div className={`grid gap-4 ${isBiomatcha ? 'grid-cols-2' : 'grid-cols-3'}`}>
 									{([
-										{ key: 'dx', label: 'dx (pixel width)', value: dx, setter: setDx, fromMeta: dxFromMeta, placeholder: 'e.g. 0.5' },
+										{ key: 'dx', label: isBiomatcha ? 'dx (pixel size)' : 'dx (pixel width)', value: dx, setter: setDx, fromMeta: dxFromMeta, placeholder: 'e.g. 0.5' },
 										{ key: 'dy', label: 'dy (pixel height)', value: dy, setter: setDy, fromMeta: dyFromMeta, placeholder: 'e.g. 0.5' },
 										{ key: 'dz', label: 'dz (z-spacing)', value: dz, setter: setDz, fromMeta: dzFromMeta, placeholder: 'e.g. 1.0' },
-									] as const).map(({ key, label, value, setter, fromMeta, placeholder }) => (
+									] as const).filter(({ key }) => key !== 'dy' || !isBiomatcha).map(({ key, label, value, setter, fromMeta, placeholder }) => (
 										<div key={key}>
-											<label className="block text-xs text-gray-500 mb-1">
+											<label htmlFor={`voxel-${key}`} className="block text-xs text-gray-500 mb-1">
 												{label} <span className="text-red-500">*</span>
 											</label>
 											<input
+												id={`voxel-${key}`}
 												type="number"
 												step="any"
 												value={value}
@@ -334,10 +430,34 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 							<div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-4">
 								<div className="text-sm font-medium text-gray-700">Segmentation Parameters</div>
 
+								{/* Object type */}
+								{isBiomatcha && (
+									<div>
+										<div className="block text-xs text-gray-500 mb-2">Object type</div>
+										<div className="flex gap-3">
+											{(Object.keys(OBJECT_NAMES) as ObjectName[]).map((name) => (
+												<label key={name} className={`flex items-center gap-2 px-4 py-2 border rounded-lg cursor-pointer transition-colors text-sm ${
+													objectName === name ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
+												}`}>
+													<input
+														type="radio"
+														name="objectName"
+														value={name}
+														checked={objectName === name}
+														onChange={() => setObjectName(name)}
+														className="text-blue-600"
+													/>
+													{OBJECT_NAMES[name]}
+												</label>
+											))}
+										</div>
+									</div>
+								)}
+
 								{/* Fluorescent label */}
 								<div>
 									<label className="block text-xs text-gray-500 mb-2">
-										Fluorescent label — are particles the bright (white) regions in the binarized image?
+										Fluorescent label — are particles the bright {isBiomatcha ? 'regions in the' : '(white) regions in the binarized'} image?
 									</label>
 									<div className="flex gap-3">
 										<label className={`flex items-center gap-2 px-4 py-2 border rounded-lg cursor-pointer transition-colors text-sm ${
@@ -351,7 +471,7 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 												onChange={() => setFluorescentLabel(1)}
 												className="text-blue-600"
 											/>
-											Yes, particles are white (1)
+											{isBiomatcha ? 'Yes, particles are bright (1)' : 'Yes, particles are white (1)'}
 										</label>
 										<label className={`flex items-center gap-2 px-4 py-2 border rounded-lg cursor-pointer transition-colors text-sm ${
 											fluorescentLabel === 0 ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'
@@ -364,30 +484,34 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 												onChange={() => setFluorescentLabel(0)}
 												className="text-blue-600"
 											/>
-											No, void space is white (0)
+											{isBiomatcha ? 'No, particles are dark (0)' : 'No, void space is white (0)'}
 										</label>
 									</div>
 								</div>
 
-								{/* Radius */}
+								{/* Diameter */}
 								<div>
-									<label className="block text-xs text-gray-500 mb-1">
-										Approximate particle radius (µm) <span className="text-red-500">*</span>
+									<label htmlFor="diameterUm" className="block text-xs text-gray-500 mb-1">
+										Approximate particle diameter (µm) <span className="text-red-500">*</span>
 									</label>
 									<p className="text-[11px] text-gray-400 mb-1.5">
-										An estimate is fine — this guides the watershed algorithm's seed detection, not the final segmentation boundaries.
+										An estimate is fine{isBiomatcha ? '.' : " — this guides the watershed algorithm's seed detection, not the final segmentation boundaries."}
 									</p>
 									<input
+										id="diameterUm"
 										type="number"
 										step="any"
 										min="0"
-										value={radiusUm}
-										onChange={(e) => setRadiusUm(e.target.value)}
+										value={diameterUm}
+										onChange={(e) => setDiameterUm(e.target.value)}
 										className={`w-48 border rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-											submitAttempted && !radiusUm ? 'border-red-400 bg-red-50/30' : 'border-gray-300'
+											submitAttempted && !diameterUm ? 'border-red-400 bg-red-50/30' : 'border-gray-300'
 										}`}
-										placeholder="e.g. 50"
+										placeholder="e.g. 100"
 									/>
+									{diameter != null && (
+										<span className="ml-3 text-sm text-gray-500">radius {Number((diameter / 2).toPrecision(6))} µm</span>
+									)}
 								</div>
 
 								{/* Resolution */}
@@ -424,7 +548,9 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 										</label>
 									</div>
 									<p className="text-[11px] text-gray-400 mt-1.5">
-										Normal targets ~50M voxels, High targets ~200M voxels. Higher resolution increases accuracy but takes longer to process.
+										{isBiomatcha
+											? 'Detail of the result file for LOVAMAP and the mesh: Normal targets ~50M voxels, High ~200M. Does not change the segmentation itself.'
+											: 'Normal targets ~50M voxels, High targets ~200M voxels. Higher resolution increases accuracy but takes longer to process.'}
 									</p>
 								</div>
 							</div>
@@ -434,7 +560,7 @@ const SegmentationJobForm: React.FC<Props> = ({ onSubmit }) => {
 								<button
 									type="button"
 									onClick={handleSubmit}
-									disabled={!canSubmit && submitAttempted}
+									disabled={isSubmitting || (!canSubmit && submitAttempted)}
 									className="button-outline disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
 								>
 									{isSubmitting && <FaSpinner className="animate-spin" />}
