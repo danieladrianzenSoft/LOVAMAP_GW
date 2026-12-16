@@ -1,5 +1,6 @@
 using API.Hubs;
 using Data.Models;
+using Infrastructure.DTOs;
 using Microsoft.AspNetCore.SignalR;
 using Services.IServices;
 
@@ -42,6 +43,14 @@ namespace API.BackgroundServices
 			}
 		}
 
+		/// <summary>Only the owner and admins may see a job.</summary>
+		private async Task NotifyAsync(JobToReturnDto job, CancellationToken ct)
+		{
+			await _hubContext.Clients.Group(JobStatusHub.Admins).SendAsync("JobStatusUpdated", job, ct);
+			if (job.CreatorId != null)
+				await _hubContext.Clients.User(job.CreatorId).SendAsync("JobStatusUpdated", job, ct);
+		}
+
 		private async Task PollJobStatusesAsync(CancellationToken ct)
 		{
 			using var scope = _scopeFactory.CreateScope();
@@ -68,7 +77,7 @@ namespace API.BackgroundServices
 					if (timedOutJob != null)
 					{
 						var failDto = modelMapper.MapToJobToReturnDto(timedOutJob);
-						await _hubContext.Clients.All.SendAsync("JobStatusUpdated", failDto, ct);
+						await NotifyAsync(failDto, ct);
 					}
 					continue;
 				}
@@ -78,7 +87,7 @@ namespace API.BackgroundServices
 				if (statusChanged && updatedJob != null)
 				{
 					var dto = modelMapper.MapToJobToReturnDto(updatedJob);
-					await _hubContext.Clients.All.SendAsync("JobStatusUpdated", dto, ct);
+					await NotifyAsync(dto, ct);
 				}
 			}
 		}

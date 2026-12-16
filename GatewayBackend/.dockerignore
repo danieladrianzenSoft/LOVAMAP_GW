@@ -24,3 +24,5 @@ Thumbs.db
 
 # Environment/secrets
 .env
+# Tests are not part of the image
+Tests/

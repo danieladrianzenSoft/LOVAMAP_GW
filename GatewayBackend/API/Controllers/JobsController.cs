@@ -32,6 +32,26 @@ public class JobsController : ControllerBase
 		_modelMapper = modelMapper;
 	}
 
+	/// <summary>
+	/// The job, if it belongs to the signed-in user or the user is an admin. Use this in every route
+	/// that takes a job ID. Other people's jobs look like missing ones. Not 401: the UI logs out on that.
+	/// </summary>
+	private async Task<(Job? Job, IActionResult? Error)> FindMyJobAsync(string jobId)
+	{
+		if (!Guid.TryParse(jobId, out var jobGuid))
+			return (null, BadRequest(new ApiResponse<string>(400, "Invalid jobId")));
+
+		var currentUserId = _userService.GetCurrentUserId();
+		if (currentUserId == null)
+			return (null, Unauthorized(new ApiResponse<string>(401, "Unauthorized")));
+
+		var job = await _jobService.GetByIdAsync(jobGuid);
+		if (job == null || (job.CreatorId != currentUserId && !await _userAuthHelper.IsInRole(currentUserId, "administrator")))
+			return (null, NotFound(new ApiResponse<string>(404, "Job not found")));
+
+		return (job, null);
+	}
+
 	[AllowAnonymous]
 	[HttpGet("config")]
 	public IActionResult GetJobConfig()
@@ -175,6 +195,9 @@ public class JobsController : ControllerBase
 			return BadRequest(new ApiResponse<string>(400, "Model state not valid"));
 		}
 
+		var (sourceJob, sourceError) = await FindMyJobAsync(dto.SourceJobId.ToString());
+		if (sourceJob == null) return sourceError!;
+
 		dto.CreatorId = currentUserId;
 
 		var (succeeded, errorMessage, job) = await _jobService.SubmitLovamapFromSourceJob(dto);
@@ -239,18 +262,9 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}/result")]
 	public async Task<IActionResult> DownloadJobResult([FromRoute] string jobId, CancellationToken ct)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new { error = "Invalid jobId" });
-
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		var (succeeded, errorMessage, file) =
 			await _jobService.GetJobResultFileAsync(jobGuid);
@@ -267,19 +281,9 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}/mesh")]
 	public async Task<IActionResult> DownloadJobMesh([FromRoute] string jobId, CancellationToken ct)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new { error = "Invalid jobId" });
-
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin)
-			return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		var (succeeded, errorMessage, meshBytes) =
 			await _jobService.FetchJobMeshFromCoreAsync(jobId, ct);
@@ -294,19 +298,9 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}/particle-mesh")]
 	public async Task<IActionResult> DownloadJobParticleMesh([FromRoute] string jobId, CancellationToken ct)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new { error = "Invalid jobId" });
-
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin)
-			return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		var (succeeded, errorMessage, meshBytes) =
 			await _jobService.FetchJobParticleMeshFromCoreAsync(jobGuid, ct);
@@ -320,8 +314,8 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}")]
     public async Task<IActionResult> GetJob(Guid jobId, CancellationToken ct)
     {
-        var job = await _jobService.GetByIdAsync(jobId);
-        if (job == null) return NotFound();
+        var (job, error) = await FindMyJobAsync(jobId.ToString());
+        if (job == null) return error!;
 
         // One-time backfill of segmentation params from Core for old jobs
         if (job.JobType == JobType.ParticleSegmentation && job.SegmentationParams == null)
@@ -361,15 +355,14 @@ public class JobsController : ControllerBase
 	[HttpPost("{jobId}/save-scaffold")]
 	public async Task<IActionResult> SaveJobAsScaffold([FromRoute] string jobId, [FromBody] SaveLovamapResultDto dto)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new ApiResponse<string>(400, "Invalid jobId"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
 
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var currentUserId = _userService.GetCurrentUserId()!;
 		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
 
 		var (succeeded, errorMessage, scaffoldGroupId, scaffoldId) =
-			await _jobService.SaveResultAsScaffoldAsync(jobGuid, dto, currentUserId, isAdmin);
+			await _jobService.SaveResultAsScaffoldAsync(job.Id, dto, currentUserId, isAdmin);
 
 		if (!succeeded)
 			return BadRequest(new ApiResponse<string>(400, errorMessage ?? "Failed to save scaffold"));
@@ -380,19 +373,9 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}/mesh-status")]
 	public async Task<IActionResult> GetMeshStatus([FromRoute] string jobId)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new ApiResponse<string>(400, "Invalid jobId"));
-
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin)
-			return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		var status = await _jobService.GetMeshJobStatusesAsync(jobGuid);
 		return Ok(new ApiResponse<object>(200, "", status));
@@ -401,19 +384,9 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}/previews")]
 	public async Task<IActionResult> GetJobPreviews([FromRoute] string jobId, CancellationToken ct)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new ApiResponse<string>(400, "Invalid jobId"));
-
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin)
-			return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		var (succeeded, errorMessage, json) = await _jobService.FetchPreviewListFromCoreAsync(jobGuid, ct);
 
@@ -426,23 +399,13 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}/previews/{filename}")]
 	public async Task<IActionResult> GetJobPreviewFile([FromRoute] string jobId, [FromRoute] string filename, CancellationToken ct)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new ApiResponse<string>(400, "Invalid jobId"));
-
 		// Path traversal protection
 		if (filename.Contains('/') || filename.Contains('\\') || filename.Contains(".."))
 			return BadRequest(new ApiResponse<string>(400, "Invalid filename"));
 
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin)
-			return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		var (succeeded, errorMessage, fileBytes, contentType) = await _jobService.FetchPreviewFileFromCoreAsync(jobGuid, filename, ct);
 
@@ -455,19 +418,9 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}/input")]
 	public async Task<IActionResult> DownloadJobInput([FromRoute] string jobId, CancellationToken ct)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new ApiResponse<string>(400, "Invalid jobId"));
-
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin)
-			return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		var (succeeded, errorMessage, fileBytes, contentType, fileName) =
 			await _jobService.FetchJobInputFileFromCoreAsync(jobGuid, ct);
@@ -481,19 +434,9 @@ public class JobsController : ControllerBase
 	[HttpPost("{jobId}/cancel")]
 	public async Task<IActionResult> CancelJob([FromRoute] string jobId, CancellationToken ct)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new ApiResponse<string>(400, "Invalid jobId"));
-
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin)
-			return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		var (succeeded, errorMessage) = await _jobService.CancelJobAsync(jobGuid, ct);
 
@@ -506,19 +449,9 @@ public class JobsController : ControllerBase
 	[HttpGet("{jobId}/logs")]
 	public async Task<IActionResult> GetJobLogs([FromRoute] string jobId, CancellationToken ct)
 	{
-		if (!Guid.TryParse(jobId, out var jobGuid))
-			return BadRequest(new ApiResponse<string>(400, "Invalid jobId"));
-
-		var currentUserId = _userService.GetCurrentUserId();
-		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-		var isAdmin = await _userAuthHelper.IsInRole(currentUserId, "administrator");
-		var job = await _jobService.GetByIdAsync(jobGuid);
-
-		if (job == null)
-			return NotFound(new ApiResponse<string>(404, "Job not found"));
-
-		if (job.CreatorId != currentUserId && !isAdmin)
-			return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		var jobGuid = job.Id;
 
 		// Proxy Core's logs endpoint
 		var (succeeded, errorMessage, logBytes) = await _jobService.FetchJobLogsFromCoreAsync(jobGuid, ct);

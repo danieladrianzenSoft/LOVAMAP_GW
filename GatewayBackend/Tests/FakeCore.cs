@@ -1,0 +1,118 @@
+using System.Collections.Concurrent;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Tests;
+
+/// <summary>A job as it arrived at core.</summary>
+public record Submission(string JobId, Dictionary<string, string> Fields, string? FileName, long FileLength);
+
+/// <summary>
+/// Stands in for LOVAMAP Core, so that no test starts a real (billed) run. Answers like
+/// lovamap-wrapper, but jobs only change when a test says so.
+/// </summary>
+public sealed class FakeCore : IAsyncDisposable
+{
+    private WebApplication _app = null!;
+    private int _nextId;
+
+    public string Url { get; private set; } = "";
+
+    /// <summary>What GET /jobs/by-jobid/{jobId} returns.</summary>
+    public ConcurrentDictionary<string, JsonObject> Jobs { get; } = new();
+    /// <summary>Every POST /jobs that arrived, also refused ones.</summary>
+    public ConcurrentQueue<Submission> Submissions { get; } = new();
+    /// <summary>Files by path below /jobs/, such as "{jobId}/previews/input_slice_50.png".</summary>
+    public ConcurrentDictionary<string, (byte[] Bytes, string Type)> Files { get; } = new();
+    /// <summary>Job IDs that the gateway asked to cancel.</summary>
+    public ConcurrentQueue<string> Cancelled { get; } = new();
+
+    /// <summary>Runs before a submission is accepted. Return a result to refuse it.</summary>
+    public Func<Submission, Task<IResult?>>? BeforeAccept { get; set; }
+    /// <summary>Runs after a submission was accepted, before core answers.</summary>
+    public Func<Submission, Task>? BeforeAnswer { get; set; }
+    /// <summary>Replaces the normal answer to POST /jobs/{jobId}/cancel.</summary>
+    public Func<string, IResult>? OnCancel { get; set; }
+
+    public void Reset() => (BeforeAccept, BeforeAnswer, OnCancel) = (null, null, null);
+
+    public IEnumerable<Submission> SubmissionsOf(string jobId) => Submissions.Where(s => s.JobId == jobId);
+
+    /// <summary>Change a job, as if core had worked on it.</summary>
+    public void Update(string jobId, Action<JsonObject> change)
+    {
+        var copy = (JsonObject)Jobs[jobId].DeepClone();
+        change(copy);
+        Jobs[jobId] = copy; // replaced, not changed, because a request may be reading it
+    }
+
+    public async Task StartAsync(int port)
+    {
+        Url = $"http://127.0.0.1:{port}";
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls(Url);
+        builder.Services.Configure<KestrelServerOptions>(o => o.Limits.MaxRequestBodySize = null);
+        builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = long.MaxValue);
+        _app = builder.Build();
+
+        _app.MapPost("/clients/connect", () => Results.Json(new { access_token = "fake", token_type = "Bearer", expires_in = 3600 }));
+
+        _app.MapPost("/jobs", async (HttpRequest request) =>
+        {
+            var form = await request.ReadFormAsync();
+            var fields = form.ToDictionary(f => f.Key, f => f.Value.ToString());
+            var file = form.Files.SingleOrDefault();
+            var submission = new Submission(fields["jobId"], fields, file?.FileName, file?.Length ?? 0);
+            Submissions.Enqueue(submission);
+
+            if (Jobs.ContainsKey(submission.JobId))
+                return Results.Conflict("A job with this JobId already exists.");
+            if (BeforeAccept != null && await BeforeAccept(submission) is { } refused) return refused;
+
+            var job = new JsonObject
+            {
+                ["id"] = Interlocked.Increment(ref _nextId),
+                ["jobId"] = submission.JobId,
+                ["fileName"] = $"{Guid.NewGuid()}{Path.GetExtension(submission.FileName)}",
+                ["status"] = 0,
+                ["submittedAt"] = DateTime.UtcNow,
+                ["retryCount"] = 0,
+            };
+            Jobs[submission.JobId] = job;
+            if (BeforeAnswer != null) await BeforeAnswer(submission);
+            return Results.Text(job.ToJsonString(), "application/json", statusCode: 201);
+        });
+
+        _app.MapGet("/jobs/by-jobid/{jobId}", (string jobId) => Jobs.TryGetValue(jobId, out var job)
+            ? Results.Text(job.ToJsonString(), "application/json") : Results.NotFound());
+
+        _app.MapGet("/jobs/{jobId}/children", (string jobId) =>
+            !Jobs.ContainsKey(jobId) ? Results.NotFound() : Results.Text(new JsonArray(
+                Jobs.Where(j => j.Key.StartsWith(jobId + "-")).Select(j => j.Value.DeepClone()).ToArray()).ToJsonString(),
+                "application/json"));
+
+        _app.MapPost("/jobs/{jobId}/cancel", (string jobId) =>
+        {
+            Cancelled.Enqueue(jobId);
+            if (OnCancel != null) return OnCancel(jobId);
+            if (!Jobs.ContainsKey(jobId)) return Results.NotFound();
+            Update(jobId, j => j["status"] = 4);
+            return Results.Ok(new { jobId, status = "Stopped" });
+        });
+
+        _app.MapGet("/jobs/{jobId}/{**path}", (string jobId, string path) =>
+            Files.TryGetValue($"{jobId}/{path}", out var file)
+                ? Results.File(file.Bytes, file.Type, Path.GetFileName(path)) : Results.NotFound());
+
+        await _app.StartAsync();
+    }
+
+    public async ValueTask DisposeAsync() => await _app.DisposeAsync();
+}
