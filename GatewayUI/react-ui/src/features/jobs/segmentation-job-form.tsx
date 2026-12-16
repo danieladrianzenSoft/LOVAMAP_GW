@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { FaSpinner } from 'react-icons/fa';
+import { FaExclamationTriangle, FaSpinner } from 'react-icons/fa';
 import { extractTifMetadata, TifMetadata } from '../../app/helpers/tifMetadata';
 import { BiomatchaJob, GpuUsage, SegmentationJob, SegmentationMethod } from '../../app/models/job';
 import {
@@ -49,7 +49,10 @@ const FormRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label
 
 /** Gray for information. Color only if the user should do something. */
 const Note: React.FC<{ tone?: 'info' | 'warning' | 'error'; children: React.ReactNode }> = ({ tone = 'info', children }) => (
-	<p className={`text-xs ${{ info: 'text-gray-500', warning: 'text-amber-700', error: 'text-red-600' }[tone]}`}>{children}</p>
+	<p className={`flex items-start gap-1.5 text-xs ${{ info: 'text-gray-500', warning: 'text-amber-700', error: 'text-red-600' }[tone]}`}>
+		{tone !== 'info' && <FaExclamationTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />}
+		<span>{children}</span>
+	</p>
 );
 
 interface ChoiceProps<T extends string | number> {
@@ -83,9 +86,9 @@ const Choice = <T extends string | number>({ name, label, options, value, onChan
 	</div>
 );
 
-const inputClass = (isInvalid: boolean): string =>
+const inputClass = (isInvalid: boolean, isNeeded = false): string =>
 	`w-32 rounded-md border bg-white px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-link-100 ${
-		isInvalid ? 'border-red-400' : 'border-gray-300'
+		isInvalid ? 'border-red-400' : isNeeded ? 'border-amber-400' : 'border-gray-300'
 	}`;
 
 const SegmentationJobForm: React.FC<Props> = ({
@@ -320,7 +323,7 @@ const SegmentationJobForm: React.FC<Props> = ({
 				<>
 					<FormRow label="Voxel size (µm)">
 						<div className="flex flex-wrap gap-4">
-							{dimensions.map(({ key, label, value, setter }) => (
+							{dimensions.map(({ key, label, value, setter, fromFile }) => (
 								<div key={key}>
 									<label htmlFor={`voxel-${key}`} className="mb-1 block text-xs text-gray-500">{label}</label>
 									<input
@@ -330,7 +333,7 @@ const SegmentationJobForm: React.FC<Props> = ({
 										min="0"
 										value={value}
 										onChange={(e) => setter(e.target.value)}
-										className={inputClass(submitAttempted && parsePositive(value) == null)}
+										className={inputClass(submitAttempted && parsePositive(value) == null, !fromFile && parsePositive(value) == null)}
 									/>
 								</div>
 							))}
