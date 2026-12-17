@@ -88,9 +88,6 @@
     text-gray-900 flex w-full items-center 
     rounded-md px-2 py-2 text-sm overflow-auto
   }
-  .fixed-dropdown {
-    @apply fixed top-24 right-2 z-50;
-  }
   .pagination-icon {
     @apply relative flex items-center
       justify-center h-1 w-5 mt-2 mb-2 mx-auto 

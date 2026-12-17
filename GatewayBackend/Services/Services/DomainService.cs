@@ -42,10 +42,16 @@ namespace Services.Services
 			_logger = logger;
 		}
 
-		public async Task<(bool Succeeded, string ErrorMessage, Byte[]? Mesh, DomainToVisualizeDto? Domain)> GetDomain(int scaffoldId, DomainCategory category)
+		/// <summary>Admins can load the models of private scaffolds, because they make the images for them.</summary>
+		private async Task<bool> IsAdmin(string? userId) =>
+			!string.IsNullOrEmpty(userId) && await _userAuthHelper.IsInRole(userId, "administrator");
+
+		public async Task<(bool Succeeded, string ErrorMessage, Byte[]? Mesh, DomainToVisualizeDto? Domain)> GetDomain(int scaffoldId, DomainCategory category, string? userId)
 		{
 			try
 			{
+				if (!await _scaffoldGroupRepository.IsScaffoldVisible(scaffoldId, userId) && !await IsAdmin(userId)) return (false, "Domain not found", null, null);
+
 				var domain = await _domainRepository.GetByScaffoldIdAndCategory(scaffoldId, category);
 
 				if (domain == null || String.IsNullOrEmpty(domain.MeshFilePath))
@@ -93,10 +99,12 @@ namespace Services.Services
 			}
 		}
 
-		public async Task<(bool Succeeded, string ErrorMessage, JsonDocument? DomainMetadata)> GetDomainMetadata(int domainId)
+		public async Task<(bool Succeeded, string ErrorMessage, JsonDocument? DomainMetadata)> GetDomainMetadata(int domainId, string? userId)
 		{
 			try
 			{
+				if (!await _scaffoldGroupRepository.IsDomainVisible(domainId, userId) && !await IsAdmin(userId)) return (false, "NotFound", null);
+
 				// Fast path: read pre-stored metadata blob
 				var domainMetadata = await _domainRepository.GetDomainMetadataById(domainId);
 				if (domainMetadata != null)

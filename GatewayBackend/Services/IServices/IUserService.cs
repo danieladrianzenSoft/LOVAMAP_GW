@@ -9,7 +9,6 @@ namespace Services.IServices
 	{
 		string? GetCurrentUserId();
 		Task<bool> IsAdmin(string userId);
-		Task<(bool Succeeded, string ErrorMessage, string? UserId)> GetAdminUserIdAsync();
 		Task<(bool Succeeded, string ErrorMessage, User? User)> CreateUser(UserToCreateDto userToCreate);
 		Task<(bool Succeeded, string ErrorMessage, AuthenticatedUserDto? User)> AuthenticateUser(UserToAuthenticateDto userToAuthenticate);
 		Task<(bool Succeeded, string ErrorMessage, AuthenticatedUserDto? User)> GetCurrentUser();

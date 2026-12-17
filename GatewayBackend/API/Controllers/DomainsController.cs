@@ -67,7 +67,7 @@ public class DomainsController : ControllerBase
 
 			// Console.WriteLine($"Visualizing domain for ScaffoldId: {scaffoldId}, Category: {resolvedCategory}");
 
-			var (succeeded, errorMessage, mesh, domainMetadata) = await _domainService.GetDomain(scaffoldId, resolvedCategory);
+			var (succeeded, errorMessage, mesh, domainMetadata) = await _domainService.GetDomain(scaffoldId, resolvedCategory, _userService.GetCurrentUserId());
 
 			// Console.WriteLine($"GetDomain returned: Succeeded={succeeded}, ErrorMessage={errorMessage}, Mesh={(mesh != null ? "Has Data" : "Null")}, DomainMetadata={(domainMetadata != null ? "Has Data" : "Null")}");
 
@@ -104,7 +104,7 @@ public class DomainsController : ControllerBase
 	{
 		try
 		{
-			var (succeeded, errorMessage, domainMetadata) = await _domainService.GetDomainMetadata(domainId);
+			var (succeeded, errorMessage, domainMetadata) = await _domainService.GetDomainMetadata(domainId, _userService.GetCurrentUserId());
 
 			if (!succeeded || domainMetadata == null) {
 				return NotFound(new ApiResponse<string>(404, errorMessage));

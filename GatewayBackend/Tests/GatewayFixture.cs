@@ -72,6 +72,8 @@ public sealed class GatewayFixture : IAsyncLifetime
                 ["LOVAMAP_CORE__ClientId"] = "lovamap-gw",
                 ["LOVAMAP_CORE__ClientSecret"] = "fake",
                 ["LOVAMAP_GW__URL"] = $"{Url}api",
+                ["OpenAIBaseUrl"] = $"{Core.Url}/openai",
+                ["OpenAIApiKey"] = "fake",
                 ["Biomatcha__SubmitTimeoutSeconds"] = $"{SubmitTimeoutSeconds}",
                 ["Biomatcha__UnclearGraceSeconds"] = "5",
                 ["Fuseki__BaseUrl"] = nowhere,

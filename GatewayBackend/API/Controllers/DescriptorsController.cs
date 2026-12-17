@@ -53,7 +53,7 @@ public class DescriptorsController : ControllerBase
 	{
 		try
 		{
-			var (succeeded, errorMessage, poreInfo) = await _descriptorService.GetPoreInfo(scaffoldGroupId);
+			var (succeeded, errorMessage, poreInfo) = await _descriptorService.GetPoreInfo(scaffoldGroupId, _userService.GetCurrentUserId());
 
 			if (!succeeded)
 			{
@@ -75,7 +75,7 @@ public class DescriptorsController : ControllerBase
 	{
 		try
 		{
-			var (succeeded, errorMessage, poreInfo) = await _descriptorService.GetPoreDescriptorInfoScaffoldGroup(scaffoldGroupId, descriptorTypeIds);
+			var (succeeded, errorMessage, poreInfo) = await _descriptorService.GetPoreDescriptorInfoScaffoldGroup(scaffoldGroupId, _userService.GetCurrentUserId(), descriptorTypeIds);
 
 			if (!succeeded)
 			{
@@ -97,7 +97,7 @@ public class DescriptorsController : ControllerBase
 	{
 		try
 		{
-			var (succeeded, errorMessage, result) = await _descriptorService.GetParticleDiameter(scaffoldGroupId);
+			var (succeeded, errorMessage, result) = await _descriptorService.GetParticleDiameter(scaffoldGroupId, _userService.GetCurrentUserId());
 
 			if (!succeeded)
 			{
@@ -143,7 +143,7 @@ public class DescriptorsController : ControllerBase
 		{
 			var randomId = await _scaffoldGroupService.GetRandomScaffoldGroupId();
 
-			var (succeeded, errorMessage, poreInfo) = await _descriptorService.GetPoreDescriptorInfoScaffoldGroup(randomId, descriptorTypeIds);
+			var (succeeded, errorMessage, poreInfo) = await _descriptorService.GetPoreDescriptorInfoScaffoldGroup(randomId, _userService.GetCurrentUserId(), descriptorTypeIds);
 
 			if (!succeeded) {
 				return NotFound(new ApiResponse<string>(404, errorMessage));

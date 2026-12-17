@@ -105,17 +105,19 @@ namespace Services.Services
 			}
 		}
 
-		public async Task<(bool Succeeded, string ErrorMessage, PoreInfoDto? poreInfo)> GetPoreInfo(int scaffoldGroupId, int? scaffoldId = null)
+		public async Task<(bool Succeeded, string ErrorMessage, PoreInfoDto? poreInfo)> GetPoreInfo(int scaffoldGroupId, string? userId)
 		{
 			try
 			{
-				int resolvedScaffoldId = scaffoldId ?? await _scaffoldGroupRepository
+				if (!await _scaffoldGroupRepository.IsVisible(scaffoldGroupId, userId)) return (false, "NotFound", null);
+
+				int scaffoldId = await _scaffoldGroupRepository
 					.GetScaffoldIdsForScaffoldGroup(scaffoldGroupId)
 					.ContinueWith(task => task.Result.FirstOrDefault());
 
-				if (resolvedScaffoldId == 0) return (false, "NotFound", null);
+				if (scaffoldId == 0) return (false, "NotFound", null);
 
-				var poreInfo = await _descriptorRepository.GetPoreInfo(resolvedScaffoldId);
+				var poreInfo = await _descriptorRepository.GetPoreInfo(scaffoldId);
 
 				return (true, "", poreInfo);
 			}
@@ -127,10 +129,12 @@ namespace Services.Services
 
 		}
 		
-		public async Task<(bool Succeeded, string ErrorMessage, PoreInfoScaffoldGroupDto? poreInfo)> GetPoreDescriptorInfoScaffoldGroup(int scaffoldGroupId, List<int> descriptorTypeIds)
+		public async Task<(bool Succeeded, string ErrorMessage, PoreInfoScaffoldGroupDto? poreInfo)> GetPoreDescriptorInfoScaffoldGroup(int scaffoldGroupId, string? userId, List<int> descriptorTypeIds)
 		{
 			try
 			{
+				if (!await _scaffoldGroupRepository.IsVisible(scaffoldGroupId, userId)) return (false, "NotFound", null);
+
 				var poreInfoGroup = await _descriptorRepository.GetPoreDescriptorInfoForScaffoldGroup(scaffoldGroupId, descriptorTypeIds);
 				if (poreInfoGroup == null) return (false, "NotFound", null);
 
@@ -143,10 +147,12 @@ namespace Services.Services
 			}
 		}
 
-		public async Task<(bool Succeeded, string ErrorMessage, ParticleDiameterDto? Result)> GetParticleDiameter(int scaffoldGroupId)
+		public async Task<(bool Succeeded, string ErrorMessage, ParticleDiameterDto? Result)> GetParticleDiameter(int scaffoldGroupId, string? userId)
 		{
 			try
 			{
+				if (!await _scaffoldGroupRepository.IsVisible(scaffoldGroupId, userId)) return (false, "NotFound", null);
+
 				var result = await _descriptorRepository.GetParticleDiameterForScaffoldGroup(scaffoldGroupId);
 				if (result == null) return (false, "NotFound", null);
 

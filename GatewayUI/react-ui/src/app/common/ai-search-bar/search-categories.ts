@@ -1,3 +1,5 @@
+import { Tag } from "../../models/tag";
+
 export type SearchCategory =
 	| { key: 'all'; label: 'All' }
 	| { key: 'microscopy'; label: 'Microscopy'; isSimulated: false }
@@ -34,4 +36,23 @@ export const categoryToPreFilter = (cat: SearchCategory): CategoryPreFilter => {
 		return { dispersityTagName: cat.dispersityTagName };
 	}
 	return { shapeTagName: (cat as { shapeTagName: string }).shapeTagName };
+};
+
+/** The category as the search endpoint expects it. */
+export const categoryToSearchScope = (cat: SearchCategory) => {
+	const { isSimulated, shapeTagName, dispersityTagName } = categoryToPreFilter(cat);
+	return {
+		isSimulated,
+		shapeTagNames: shapeTagName ? [shapeTagName] : undefined,
+		dispersityTagNames: dispersityTagName ? [dispersityTagName] : undefined,
+	};
+};
+
+/** The tag behind a shape or dispersity category. Empty for the other categories. */
+export const findCategoryTags = (cat: SearchCategory, tags: Tag[]): Tag[] => {
+	const { shapeTagName, dispersityTagName } = categoryToPreFilter(cat);
+	const name = shapeTagName ?? dispersityTagName;
+	const property = shapeTagName ? 'shape' : 'dispersity';
+	const match = name && tags.find(t => t.referenceProperty === property && t.name.toLowerCase() === name);
+	return match ? [match] : [];
 };

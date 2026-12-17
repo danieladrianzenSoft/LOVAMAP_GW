@@ -50,6 +50,9 @@ public sealed class FakeCore : IAsyncDisposable
     /// <summary>GET /info answers with an error.</summary>
     public bool IsInfoDown { get; set; }
 
+    /// <summary>What the fake OpenAI answers, by search text. Any other search gets an error.</summary>
+    public ConcurrentDictionary<string, string?> ModelAnswers { get; } = new();
+
     /// <summary>User IDs whose GPU time was asked for.</summary>
     public ConcurrentQueue<string> UsageAsked { get; } = new();
 
@@ -119,6 +122,11 @@ public sealed class FakeCore : IAsyncDisposable
             if (BeforeAnswer != null) await BeforeAnswer(submission);
             return Results.Text(job.ToJsonString(), "application/json", statusCode: 201);
         });
+
+        _app.MapPost("/openai/chat/completions", (JsonObject request) =>
+            ModelAnswers.TryGetValue((string)request["messages"]![1]!["content"]!, out var content)
+                ? Results.Json(new { choices = new[] { new { message = new { role = "assistant", content } } } })
+                : Results.StatusCode(500));
 
         _app.MapGet("/info", () => IsInfoDown ? Results.StatusCode(502) : Results.Text(new JsonObject
         {

@@ -9,6 +9,9 @@ type MenuItemRenderProps = {
 	active: boolean;
 };
 
+// Follows the button, which moves up when the banner above the top bar scrolls away
+const MENU_ANCHOR = { to: 'bottom end', gap: 8 } as const;
+
 const UserDropdown = () => {
 	const { userStore: { isLoggedIn, logout } } = useStore();
   
@@ -29,7 +32,7 @@ const UserDropdown = () => {
 					leaveTo="transform opacity-0 scale-95"
 				>
 					{isLoggedIn ? (
-						<MenuItems className="dropdown-menu fixed-dropdown">
+						<MenuItems anchor={MENU_ANCHOR} className="dropdown-menu">
 
 							<MenuItem>
 								{({ active }: MenuItemRenderProps) => (
@@ -66,7 +69,7 @@ const UserDropdown = () => {
 
 						</MenuItems>
 					) : (
-						<MenuItems className="dropdown-menu fixed-dropdown">
+						<MenuItems anchor={MENU_ANCHOR} className="dropdown-menu">
 							<MenuItem>
 								{({ active }: MenuItemRenderProps) => (
 									<button

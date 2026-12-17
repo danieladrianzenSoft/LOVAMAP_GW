@@ -28,6 +28,8 @@ export default class ScaffoldGroupStore {
 	restrictToPublicationDataset: boolean = false;
 	isFetchingScaffoldGroup: boolean = false;
 	groupedSelectedTags: { [key: string]: Tag[] } = {};
+	/** What the last search wants to tell the user, such as that nothing matched exactly. */
+	searchNotice: string | null = null;
 
 	constructor() {
 		makeAutoObservable(this)
@@ -444,35 +446,34 @@ export default class ScaffoldGroupStore {
 		}
 	};
 
+	/** Throws if the search fails, so that callers do not show the previous results as its answer. */
 	searchScaffoldGroups = async (
 		searchPrompt: string,
 		preFilter?: { isSimulated?: boolean; shapeTagNames?: string[]; dispersityTagNames?: string[] }
 	) => {
-		try {
-			const response = await agent.ScaffoldGroups.search({
-				prompt: searchPrompt,
-				isSimulated: preFilter?.isSimulated,
-				shapeTagNames: preFilter?.shapeTagNames,
-				dispersityTagNames: preFilter?.dispersityTagNames,
-			});
-			runInAction(() => {
-				this.scaffoldGroups = response.data.scaffoldGroups;
+		this.searchNotice = null;
+		const response = await agent.ScaffoldGroups.search({
+			prompt: searchPrompt,
+			isSimulated: preFilter?.isSimulated,
+			shapeTagNames: preFilter?.shapeTagNames,
+			dispersityTagNames: preFilter?.dispersityTagNames,
+		});
+		runInAction(() => {
+			this.scaffoldGroups = response.data.scaffoldGroups;
+			this.searchNotice = response.data.notice ?? null;
 	
-				this.selectedParticleSizeIds = response.data.selectedParticleSizes || [];
-				this.selectedTagNames = response.data.selectedTags?.map((t: Tag) => t.name) || [];
+			this.selectedParticleSizeIds = response.data.selectedParticleSizes || [];
+			this.selectedTagNames = response.data.selectedTags?.map((t: Tag) => t.name) || [];
 	
-				// Group selected tags by referenceProperty (for useScaffoldGroupFiltering)
-				const grouped: { [key: string]: Tag[] } = {};
-				response.data.selectedTags?.forEach((tag: Tag) => {
-					const key = tag.referenceProperty || "other";
-					if (!grouped[key]) grouped[key] = [];
-					grouped[key].push(tag);
-				});
-				this.groupedSelectedTags = grouped; // <-- add this to your store
+			// Group selected tags by referenceProperty (for useScaffoldGroupFiltering)
+			const grouped: { [key: string]: Tag[] } = {};
+			response.data.selectedTags?.forEach((tag: Tag) => {
+				const key = tag.referenceProperty || "other";
+				if (!grouped[key]) grouped[key] = [];
+				grouped[key].push(tag);
 			});
-		} catch (error) {
-			console.error(error);
-		}
+			this.groupedSelectedTags = grouped;
+		});
 	}
 
 	// getPublicScaffoldGroups = async (selectedTags?: Tag[] | null, sizeIds?: number[] | null) => {
@@ -511,6 +512,7 @@ export default class ScaffoldGroupStore {
 			const response = await agent.ScaffoldGroups.getPublic(queryParams);
 			runInAction(() => {
 				this.scaffoldGroups = response.data;
+				this.searchNotice = null;
 			});
 			return response.data;
 		} catch (error) {
@@ -554,6 +556,7 @@ export default class ScaffoldGroupStore {
 			const response = await agent.ScaffoldGroups.getSummarized(queryParams);
 			runInAction(() => {
 				this.scaffoldGroups = response.data;
+				this.searchNotice = null;
 			});
 			return response.data;
 		} catch (error) {
@@ -593,6 +596,12 @@ export default class ScaffoldGroupStore {
 			exact: this.scaffoldGroups.filter(sg => this.isExactMatch(sg)),
 			related: this.scaffoldGroups.filter(sg => !this.isExactMatch(sg)),
 		};
+	}
+
+	/** For the short lists below a search bar: the exact matches, or else the closest. */
+	get searchMatches() {
+		const { exact, related } = this.segmentedScaffoldGroups;
+		return exact.length > 0 ? exact : related;
 	}
 
 	removeFilterTag = (tagText: string) => {

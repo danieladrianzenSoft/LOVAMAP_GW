@@ -822,7 +822,7 @@ namespace Services.Services
 				{
 					return (false, "NotFound", null);
 				}
-				if (scaffoldGroup.IsPublic == false && scaffoldGroup.UploaderId != userId)
+				if (!await _scaffoldGroupRepository.IsVisible(scaffoldGroup.Id, userId))
 				{
 					return (false, "Unauthorized", null);
 				}
@@ -845,7 +845,7 @@ namespace Services.Services
 			}
 		}
 
-		public async Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupSummaryDto? scaffoldGroup)> GetScaffoldGroupSummaryByScaffoldId(int scaffoldId, string userId)
+		public async Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupSummaryDto? scaffoldGroup)> GetScaffoldGroupSummaryByScaffoldId(int scaffoldId, string? userId)
 		{
 			try
 			{
@@ -855,7 +855,7 @@ namespace Services.Services
 				{
 					return (false, "NotFound", null);
 				}
-				if (scaffoldGroup.IsPublic == false && scaffoldGroup.UploaderId != userId)
+				if (!await _scaffoldGroupRepository.IsVisible(scaffoldGroup.Id, userId))
 				{
 					return (false, "Unauthorized", null);
 				}
@@ -878,7 +878,7 @@ namespace Services.Services
 			}
 		}
 
-		public async Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupSummaryDto? scaffoldGroup)> GetScaffoldGroupSummary(int id, string userId)
+		public async Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupSummaryDto? scaffoldGroup)> GetScaffoldGroupSummary(int id, string? userId)
 		{
 			try
 			{
@@ -889,7 +889,7 @@ namespace Services.Services
 				{
 					return (false, "NotFound", null);
 				}
-				if (scaffoldGroup.IsPublic == false && scaffoldGroup.UploaderId != userId)
+				if (!await _scaffoldGroupRepository.IsVisible(scaffoldGroup.Id, userId))
 				{
 					return (false, "Unauthorized", null);
 				}
@@ -909,16 +909,10 @@ namespace Services.Services
 			try
 			{
 				var summary = await _scaffoldGroupRepository.GetSummary(scaffoldGroupId);
-				if (summary == null) return (false, "Scaffold group not found", null);
+				if (summary == null || !await _scaffoldGroupRepository.IsVisible(scaffoldGroupId, userId)) return (false, "Scaffold group not found", null);
 
-				var (poreInfoSucceeded, poreInfoErrorMesssage, poreData) = await _descriptorService.GetPoreDescriptorInfoScaffoldGroup(scaffoldGroupId, descriptorTypeIds);
+				var (poreInfoSucceeded, poreInfoErrorMesssage, poreData) = await _descriptorService.GetPoreDescriptorInfoScaffoldGroup(scaffoldGroupId, userId, descriptorTypeIds);
 				if (!poreInfoSucceeded || poreData == null) return (false, poreInfoErrorMesssage, null);
-
-				if (string.IsNullOrEmpty(userId))
-				{
-					var user = await _userAuthHelper.GetFirstUserByRoleAsync("administrator");
-					userId = user!.Id;
-				}
 
 				var (succeededScaffoldGroups, errorMessageScaffoldGroup, completeScaffoldGroups) = 
 					await GetCompleteScaffoldGroupsFromSummaries([summary], userId, isDetailed: false, filter: null);
@@ -944,17 +938,11 @@ namespace Services.Services
 		}
 
 		public async Task<(bool Succeeded, string ErrorMessage, IEnumerable<ScaffoldGroupBaseDto>? scaffoldGroups)>
-			GetFilteredScaffoldGroups(ScaffoldFilter filter, string userId, bool isDetailed = false, bool includeAllImages = false)
+			GetFilteredScaffoldGroups(ScaffoldFilter filter, string? userId, bool isDetailed = false, bool includeAllImages = false)
 		{
 			try
 			{
-				// Ensure we have a valid user
-				if (string.IsNullOrEmpty(userId))
-				{
-					var user = await _userAuthHelper.GetFirstUserByRoleAsync("administrator");
-					userId = user!.Id;
-					isDetailed = false;
-				}
+				if (string.IsNullOrEmpty(userId)) isDetailed = false;
 
 				if (filter.TagNames?.Count > 0)
 				{
@@ -980,7 +968,7 @@ namespace Services.Services
 			}
 		}
 
-		private async Task<(bool Succeeded, string ErrorMessage, IEnumerable<ScaffoldGroupBaseDto>? scaffoldGroups)> GetCompleteScaffoldGroupsFromSummaries(IEnumerable<ScaffoldGroupSummaryDto> scaffoldGroups, string userId, bool isDetailed, ScaffoldFilter? filter, bool includeAllImages = false)
+		private async Task<(bool Succeeded, string ErrorMessage, IEnumerable<ScaffoldGroupBaseDto>? scaffoldGroups)> GetCompleteScaffoldGroupsFromSummaries(IEnumerable<ScaffoldGroupSummaryDto> scaffoldGroups, string? userId, bool isDetailed, ScaffoldFilter? filter, bool includeAllImages = false)
 		{
 			try
 			{
@@ -989,7 +977,7 @@ namespace Services.Services
 				var imagesLookup = isDetailed || includeAllImages
 						? await _imageService.GetAllImagesForScaffoldGroups(scaffoldGroupIds)
 						: await _imageService.GetThumbnailsForScaffoldGroups(scaffoldGroupIds);
-				var tagsLookup = await _tagService.GetTagNamesForScaffoldGroups(scaffoldGroupIds, userId);
+				var tagsLookup = await _tagService.GetTagNamesForScaffoldGroups(scaffoldGroupIds, userId ?? ""); // "" is nobody. With null, groups without an uploader would match
 
 				Dictionary<int, List<ScaffoldBaseDto>> scaffoldLookup = [];
 

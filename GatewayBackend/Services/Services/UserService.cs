@@ -51,23 +51,6 @@ namespace Services.Services
 		{
 			return await _userAuthHelper.IsInRole(userId, "administrator");
 		}
-		public async Task<(bool Succeeded, string ErrorMessage, string? UserId)> GetAdminUserIdAsync()
-		{
-			try
-			{
-				var adminUser = await _userAuthHelper.GetFirstUserByRoleAsync("administrator");
-				if (adminUser == null)
-				{
-					return (false, "UserNotFound", null);
-				}
-				return (true, "", adminUser.Id);
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Error finding administrator account");
-				return (false, "UnexpectedError", null);
-			}
-		}
 		public async Task<(bool Succeeded, string ErrorMessage, User? User)> CreateUser(UserToCreateDto userToCreate)
 		{
 			try

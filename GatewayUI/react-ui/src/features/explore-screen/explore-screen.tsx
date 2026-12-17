@@ -112,7 +112,7 @@ const ExploreScreen = () => {
 							category={searchCategory}
 							onCategoryChange={setSearchCategory}
 						/>
-						<SearchContextSummary aiSearchUsed={aiSearchUsed} selectedTagNames={selectedTagNames} selectedParticleSizeIds={selectedParticleSizeIds}/>
+						<SearchContextSummary aiSearchUsed={aiSearchUsed} selectedTagNames={selectedTagNames} selectedParticleSizeIds={selectedParticleSizeIds} notice={scaffoldGroupStore.searchNotice}/>
 					</div>
 					<div className="mb-4">
 						<ScaffoldGroupFilters

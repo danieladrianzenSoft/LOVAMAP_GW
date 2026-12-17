@@ -5,6 +5,7 @@ import Tag from "../tag/tag";
 interface SearchResultsDropdownProps {
   results: ScaffoldGroup[];
   isLoading: boolean;
+  notice?: string | null;
   onSelect: (id: number) => void;
   onAdd?: (group: ScaffoldGroup) => void;
   selectedTagNames?: string[];
@@ -15,20 +16,23 @@ interface SearchResultsDropdownProps {
 export const SearchResultsDropdown: React.FC<SearchResultsDropdownProps> = ({
   results,
   isLoading,
+  notice,
   onSelect,
   onAdd,
   selectedTagNames,
   selectedParticleSizeIds,
   loadingSelection
 }) => {
-  if (!results.length && !isLoading) return null;
+  if (!results.length && !isLoading && !notice) return null;
 
   return (
     <div className="absolute mt-0 bg-white border border-gray-300 rounded-lg shadow-md max-h-64 overflow-y-auto z-50 w-full">
       {isLoading ? (
         <div className="px-4 py-2 text-gray-500 text-sm">Searching...</div>
       ) : (
-        results.map((group) => {
+        <>
+        {notice && <p className="px-4 py-2 text-sm text-gray-500 border-b border-gray-200">{notice}</p>}
+        {results.map((group) => {
           const particleImage = group.images?.find((img) => img.category.toLocaleLowerCase() === 'particles');
           return (
             <div
@@ -92,7 +96,8 @@ export const SearchResultsDropdown: React.FC<SearchResultsDropdownProps> = ({
                 )}
               </div>
             </div>
-          )})
+          )})}
+        </>
         )}
     </div>
   );

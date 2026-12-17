@@ -58,11 +58,25 @@ namespace Repositories.Repositories
 
 		public async Task<int> GetRandomScaffoldGroupId()
 		{
-			return await _context.ScaffoldGroups
+			return await VisibleTo(_context.ScaffoldGroups, null)
 				.OrderBy(g => Guid.NewGuid()) // Random ordering
 				.Select(g => g.Id)
 				.FirstOrDefaultAsync();
 		}
+
+		private static IQueryable<ScaffoldGroup> VisibleTo(IQueryable<ScaffoldGroup> query, string? userId) =>
+			string.IsNullOrEmpty(userId)
+				? query.Where(sg => sg.IsPublic)
+				: query.Where(sg => sg.IsPublic || sg.UploaderId == userId);
+
+		public async Task<bool> IsVisible(int scaffoldGroupId, string? userId) =>
+			await VisibleTo(_context.ScaffoldGroups, userId).AnyAsync(sg => sg.Id == scaffoldGroupId);
+
+		public async Task<bool> IsScaffoldVisible(int scaffoldId, string? userId) =>
+			await VisibleTo(_context.ScaffoldGroups, userId).AnyAsync(sg => sg.Scaffolds.Any(s => s.Id == scaffoldId));
+
+		public async Task<bool> IsDomainVisible(int domainId, string? userId) =>
+			await VisibleTo(_context.ScaffoldGroups, userId).AnyAsync(sg => sg.Scaffolds.Any(s => s.Domains.Any(d => d.Id == domainId)));
 
 		public async Task<List<ScaffoldGroup>> GetWithInputDataByIds(List<int> ids)
 		{
@@ -257,7 +271,7 @@ namespace Repositories.Repositories
 			return scaffoldGroupImages;
 		}
 
-		public async Task<ICollection<ScaffoldGroupSummaryDto>?> GetFilteredScaffoldGroupSummaries(ScaffoldFilter filter, string currentUserId)
+		public async Task<ICollection<ScaffoldGroupSummaryDto>?> GetFilteredScaffoldGroupSummaries(ScaffoldFilter filter, string? currentUserId)
 		{
 			var pubGroupIds = await ResolvePublicationGroupIdsAsync(filter);
 			var scopeRequested = filter.RestrictToPublicationDataset &&
@@ -377,7 +391,7 @@ namespace Repositories.Repositories
 			return scaffoldGroupResults;
 		}
 
-		private IQueryable<ScaffoldGroup> ApplyFilters(IQueryable<ScaffoldGroup> query, ScaffoldFilter filter, string currentUserId)
+		private IQueryable<ScaffoldGroup> ApplyFilters(IQueryable<ScaffoldGroup> query, ScaffoldFilter filter, string? currentUserId)
 		{
 			// Filter by uploader based on visibility (IsPublic) and user context
 			if (!string.IsNullOrEmpty(filter.UserId))
@@ -388,7 +402,7 @@ namespace Repositories.Repositories
 			}
 			else
 			{
-				query = query.Where(sg => sg.UploaderId == currentUserId || sg.IsPublic);
+				query = VisibleTo(query, currentUserId);
 			}
 
 			// Filter by simulated vs experimental
@@ -519,7 +533,7 @@ namespace Repositories.Repositories
 			return null; // no publication scoping requested
 		}
 
-		public async Task<ICollection<ScaffoldGroup>?> GetFilteredScaffoldGroupsByRelevance_v1(ScaffoldFilter filter, string currentUserId)
+		public async Task<ICollection<ScaffoldGroup>?> GetFilteredScaffoldGroupsByRelevance_v1(ScaffoldFilter filter, string? currentUserId)
 		{
 
 			var query = _context.ScaffoldGroups.AsNoTracking();
@@ -533,7 +547,7 @@ namespace Repositories.Repositories
 			}
 			else
 			{
-				query = query.Where(sg => sg.UploaderId == currentUserId || sg.IsPublic);
+				query = VisibleTo(query, currentUserId);
 			}
 
 			if (filter.ScaffoldGroupIds?.Count > 0)
@@ -605,7 +619,7 @@ namespace Repositories.Repositories
 
 		}
 
-		public async Task<ICollection<ScaffoldGroup>?> GetFilteredScaffoldGroups(ScaffoldFilter filter, string currentUserId)
+		public async Task<ICollection<ScaffoldGroup>?> GetFilteredScaffoldGroups(ScaffoldFilter filter, string? currentUserId)
 		{
 			var query = _context.ScaffoldGroups.AsQueryable();
 
@@ -618,7 +632,7 @@ namespace Repositories.Repositories
 			}
 			else
 			{
-				query = query.Where(sg => sg.UploaderId == currentUserId || sg.IsPublic);
+				query = VisibleTo(query, currentUserId);
 			}
 
 			// Handling tags filtering

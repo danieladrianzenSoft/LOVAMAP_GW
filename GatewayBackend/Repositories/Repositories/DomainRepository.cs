@@ -59,7 +59,7 @@ namespace Repositories.Repositories
 		public async Task<int?> GetRandomDomainIdWithMeshAsync()
 		{
 			var domain = await _context.Domains
-				.Where(d => d.MeshFilePath != null && d.Category == DomainCategory.Particles)
+				.Where(d => d.MeshFilePath != null && d.Category == DomainCategory.Particles && d.Scaffold.ScaffoldGroup.IsPublic)
 				.OrderBy(d => Guid.NewGuid())
 				.Select(d => d.ScaffoldId)
 				.FirstOrDefaultAsync();

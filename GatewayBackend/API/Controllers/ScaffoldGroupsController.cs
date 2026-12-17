@@ -13,7 +13,6 @@ namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[AllowAnonymous]
 public class ScaffoldGroupsController : ControllerBase
 {
     private readonly ILogger<ScaffoldGroupsController> _logger;
@@ -311,7 +310,7 @@ public class ScaffoldGroupsController : ControllerBase
     {
 		try
 		{
-			var (succeeded, errorMessage, scaffoldGroup) = await _scaffoldGroupService.GetScaffoldGroupSummary(id, "0");
+			var (succeeded, errorMessage, scaffoldGroup) = await _scaffoldGroupService.GetScaffoldGroupSummary(id, _userService.GetCurrentUserId());
 
 			if (!succeeded) {
 				return NotFound(new ApiResponse<string>(404, errorMessage));
@@ -332,7 +331,7 @@ public class ScaffoldGroupsController : ControllerBase
     {
 		try
 		{
-			var (succeeded, errorMessage, scaffoldGroup) = await _scaffoldGroupService.GetScaffoldGroupSummaryByScaffoldId(scaffoldId, "0");
+			var (succeeded, errorMessage, scaffoldGroup) = await _scaffoldGroupService.GetScaffoldGroupSummaryByScaffoldId(scaffoldId, _userService.GetCurrentUserId());
 
 			if (!succeeded) {
 				return NotFound(new ApiResponse<string>(404, errorMessage));
@@ -408,17 +407,8 @@ public class ScaffoldGroupsController : ControllerBase
 		{
             var currentUserId = _userService.GetCurrentUserId();
 
-			if (currentUserId == null)
-			{
-				if (filter.PublicationId == null && filter.PublicationDatasetId == null)
-					return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
-
-				var (succeededAdminUser, errorMessageAdminUser, adminUserId) = await _userService.GetAdminUserIdAsync();
-				if (!succeededAdminUser || adminUserId == null)
-					return StatusCode(500, new ApiResponse<string>(500, errorMessageAdminUser));
-
-				currentUserId = adminUserId;
-			}
+			if (currentUserId == null && filter.PublicationId == null && filter.PublicationDatasetId == null)
+				return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
 
 			var (succeeded, errorMessage, scaffoldGroups) = await _scaffoldGroupService.GetFilteredScaffoldGroups(filter, currentUserId);
 
@@ -443,17 +433,9 @@ public class ScaffoldGroupsController : ControllerBase
 	{
 		try
 		{
-			var userId = _userService.GetCurrentUserId();
-
-			if (userId == null) {
-				var (succeededAdminUser, errorMessageAdminUser, adminUserId) = await _userService.GetAdminUserIdAsync();
-				if (!succeededAdminUser || adminUserId == null) return StatusCode(500, new ApiResponse<string>(500, errorMessageAdminUser));
-				userId = adminUserId;
-			}
-
 			var (success, errorMessage, searchResult) = await _aiSearchService.RunSearchScaffoldGroupPipeline(
 				searchRequest.Prompt,
-				userId,
+				_userService.GetCurrentUserId(),
 				searchRequest.IsSimulated,
 				searchRequest.ShapeTagNames,
 				searchRequest.DispersityTagNames);
@@ -475,12 +457,8 @@ public class ScaffoldGroupsController : ControllerBase
     {
 		try
 		{
-            var (succeeded, errorMessage, adminUserId) = await _userService.GetAdminUserIdAsync();
-
-			if (!succeeded || adminUserId == null) return StatusCode(500, new ApiResponse<string>(500, errorMessage));
-
 			filter.UserId = null;
-			var (succeededQuery, errorMessageQuery, scaffoldGroups) = await _scaffoldGroupService.GetFilteredScaffoldGroups(filter, adminUserId);
+			var (succeededQuery, errorMessageQuery, scaffoldGroups) = await _scaffoldGroupService.GetFilteredScaffoldGroups(filter, _userService.GetCurrentUserId());
 
 			if (!succeededQuery) {
 				return NotFound(new ApiResponse<string>(404, errorMessageQuery));

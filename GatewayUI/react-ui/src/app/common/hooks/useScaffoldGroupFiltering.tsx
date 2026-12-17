@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { useStore } from "../../../app/stores/store"; // or wherever your MobX store hook lives
 import { Tag } from "../../models/tag"; // adjust this import path as needed
 import { ScaffoldGroupFilter } from "../../models/scaffoldGroupFilter";
-import { DEFAULT_CATEGORY, SearchCategory, categoryToPreFilter } from "../ai-search-bar/search-categories";
+import { DEFAULT_CATEGORY, SearchCategory, categoryToSearchScope } from "../ai-search-bar/search-categories";
 
 type InitialScope = {
   publicationId?: number;
@@ -169,25 +170,20 @@ export const useScaffoldGroupFiltering = (isLoggedIn: boolean, setIsLoading: (lo
 		});
 	};
 
-	const loadAIResults = async (
-		prompt: string,
-		preFilterOverride?: { isSimulated?: boolean; shapeTagNames?: string[]; dispersityTagNames?: string[] }
-	) => {
+	/** Returns whether the search worked. */
+	const loadAIResults = async (prompt: string, category: SearchCategory = searchCategory): Promise<boolean> => {
 		setIsLoading(true);
 		try {
-			const pre = categoryToPreFilter(searchCategory);
-			const preFilter = preFilterOverride ?? {
-				isSimulated: pre.isSimulated,
-				shapeTagNames: pre.shapeTagName ? [pre.shapeTagName] : undefined,
-				dispersityTagNames: pre.dispersityTagName ? [pre.dispersityTagName] : undefined,
-			};
-			await scaffoldGroupStore.searchScaffoldGroups(prompt, preFilter);
+			await scaffoldGroupStore.searchScaffoldGroups(prompt, categoryToSearchScope(category));
 			skipNextEffectRef.current = true;
 			setSelectedParticleSizeIds(scaffoldGroupStore.selectedParticleSizeIds);
 			setSelectedTags(scaffoldGroupStore.groupedSelectedTags);
 			setAiSearchUsed(true);
+			return true;
 		} catch (error) {
 			console.error("Failed to load AI scaffold group search:", error);
+			toast.error("The search did not work. Please try again.");
+			return false;
 		} finally {
 			setIsLoading(false);
 		}
