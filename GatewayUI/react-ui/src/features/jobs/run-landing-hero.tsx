@@ -17,7 +17,7 @@ interface Step { title: string; text: string; isOptional?: boolean; isBeta?: boo
 const getSteps = (versions: ToolVersions | null | undefined): Step[] => [
 	...(!versions || isMonolayerAvailable(versions) ? [{
 		title: 'Measure particle size',
-		text: 'From a 2D image of a single layer of particles. It gives you the diameter that the 3D segmentation asks for.',
+		text: 'From a 2D image of a single layer of particles. It gives you the diameter for the 3D segmentation.',
 		isOptional: true,
 	}] : []),
 	{
@@ -34,9 +34,10 @@ const getSteps = (versions: ToolVersions | null | undefined): Step[] => [
 ];
 
 const RunLandingHero: React.FC<RunLandingHeroProps> = ({ isLoggedIn, onCtaClick, toolVersions }) => (
-	<div className="space-y-10">
+	// On wide screens, the steps are on the right
+	<div className="grid gap-x-12 gap-y-10 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
 		<div>
-			<p className="max-w-2xl text-gray-600">
+			<p className="text-gray-600">
 				From microscope images to pore analysis, in your browser. Your results are stored, so you can come back to them or download them.
 			</p>
 			<button onClick={onCtaClick} className="button-secondary mt-5">
@@ -44,7 +45,7 @@ const RunLandingHero: React.FC<RunLandingHeroProps> = ({ isLoggedIn, onCtaClick,
 			</button>
 		</div>
 
-		<section className="rounded-xl bg-white p-6 shadow-sm">
+		<section className="rounded-xl bg-white p-6 shadow-sm lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
 			<h2 className="text-lg font-semibold text-gray-900">How it works</h2>
 			<ol className="mt-5 space-y-6">
 				{getSteps(toolVersions).map(({ title, text, isOptional, isBeta }, index) => (
@@ -68,24 +69,24 @@ const RunLandingHero: React.FC<RunLandingHeroProps> = ({ isLoggedIn, onCtaClick,
 				))}
 			</ol>
 			<p className="mt-6 border-t border-gray-100 pt-4 text-sm text-gray-500">
-				You can also create 3D meshes of your particles and pores, to view them in the browser.
+				You can also view your particles and pores as 3D meshes in the browser.
 			</p>
 		</section>
 
 		<RunItYourself />
 
-		<div className="flex flex-col gap-4 border-t border-gray-200 pt-6 md:flex-row md:items-center md:justify-between">
+		<section className="flex flex-col gap-4 border-t border-gray-200 pt-6 md:flex-row md:items-center md:justify-between lg:col-span-2">
 			<div>
-				<h2 className="text-sm font-semibold text-gray-700">Need help with simulations or dataset analysis?</h2>
+				<h2 className="text-sm font-semibold text-gray-700">Need help?</h2>
 				<p className="mt-1 text-sm text-gray-600">
-					Reach out, for example about a specific scaffold configuration or your experimental data.
+					Reach out, for example about simulations, a specific scaffold configuration or your experimental data.
 				</p>
 			</div>
 			<a href="mailto:admin@lovamap.com" className="button-outline shrink-0 self-start md:self-auto">
 				<FaEnvelope className="mr-2" aria-hidden="true" />
 				Contact us
 			</a>
-		</div>
+		</section>
 	</div>
 );
 

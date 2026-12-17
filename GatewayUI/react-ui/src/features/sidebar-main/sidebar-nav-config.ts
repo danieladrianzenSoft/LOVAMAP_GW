@@ -20,7 +20,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
 		key: 'analyze',
 		label: 'Analyze',
 		items: [
-			{ label: 'Run LOVAMAP', to: '/run', loggedInTo: '/jobs', matchPaths: ['/jobs/*', '/segment'] },
+			{ label: 'Analyze Scaffolds', to: '/run', loggedInTo: '/jobs', matchPaths: ['/jobs/*', '/segment'] },
 			{ label: 'Calculate', to: '/descriptor-calculator' },
 		],
 	},

@@ -35,7 +35,7 @@ test('only public repositories are linked', () => {
 test.each([[true, '/jobs'], [false, '/run']])('logged in: %s, the menu leads to %s', (isLoggedIn, href) => {
 	(useStore as jest.Mock).mockReturnValue({ userStore: { isLoggedIn } });
 	render(<MemoryRouter initialEntries={['/run']}><SidebarSection category={NAV_CATEGORIES[0]} isExpanded onToggle={jest.fn()} onNavigate={jest.fn()} /></MemoryRouter>);
-	const link = screen.getByRole('link', { name: 'Run LOVAMAP' });
+	const link = screen.getByRole('link', { name: 'Analyze Scaffolds' });
 	expect(link).toHaveAttribute('href', href);
 	expect(link).toHaveClass('sidebar-tab-sub-selected');
 });

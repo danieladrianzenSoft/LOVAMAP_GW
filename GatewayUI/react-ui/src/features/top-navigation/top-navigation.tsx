@@ -24,7 +24,7 @@ const ROUTE_LABELS: Record<string, string> = {
 	publications: 'Publications',
 	download: 'Download Data',
 	'my-scaffolds': 'My Scaffolds',
-	run: 'Run',
+	run: 'Analyze Scaffolds',
 	jobs: 'Jobs',
 	new: 'New',
 	lovamap: 'LOVAMAP',

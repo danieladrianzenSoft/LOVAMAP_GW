@@ -5,7 +5,7 @@ const footerLinks = [
   {
     heading: 'Tools',
     links: [
-      { label: 'Run LOVAMAP', to: '/run' },
+      { label: 'Analyze Scaffolds', to: '/run' },
       { label: 'Visualize', to: '/visualize' },
       { label: 'Descriptor Calculator', to: '/descriptor-calculator' },
     ],
