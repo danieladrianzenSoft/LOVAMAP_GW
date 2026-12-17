@@ -1,6 +1,8 @@
 import React from 'react';
 import { NavLink, useLocation, matchPath } from 'react-router-dom';
 import { FiChevronDown } from 'react-icons/fi';
+import { observer } from 'mobx-react-lite';
+import { useStore } from '../../app/stores/store';
 import { NavCategory } from './sidebar-nav-config';
 
 interface SidebarSectionProps {
@@ -24,6 +26,7 @@ function isItemActive(itemTo: string, matchPaths: string[] | undefined, pathname
 
 const SidebarSection: React.FC<SidebarSectionProps> = ({ category, isExpanded, onToggle, onNavigate }) => {
 	const location = useLocation();
+	const { userStore } = useStore();
 
 	// Check if any item in this category is active
 	const hasActiveItem = category.items.some((item) =>
@@ -54,7 +57,7 @@ const SidebarSection: React.FC<SidebarSectionProps> = ({ category, isExpanded, o
 					return (
 						<NavLink
 							key={item.to}
-							to={item.to}
+							to={userStore.isLoggedIn ? item.loggedInTo ?? item.to : item.to}
 							onClick={onNavigate}
 							className={active ? 'sidebar-tab-sub-selected' : 'sidebar-tab-sub'}
 						>
@@ -67,4 +70,4 @@ const SidebarSection: React.FC<SidebarSectionProps> = ({ category, isExpanded, o
 	);
 };
 
-export default SidebarSection;
+export default observer(SidebarSection);

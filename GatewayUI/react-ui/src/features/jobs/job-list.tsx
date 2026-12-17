@@ -5,6 +5,7 @@ import { Routes, Route, useNavigate, useParams } from "react-router-dom";
 import RunLovamap from "./run-lovamap";
 import RunSegmentation from "./run-segmentation";
 import RunMesh from "./run-mesh";
+import RunItYourself from "./run-it-yourself";
 import RunMonolayer from "./run-monolayer";
 import { JobDetailed, JobForList, ToolVersions } from '../../app/models/job';
 import { formatDate } from '../../app/utils/format-date';
@@ -160,9 +161,6 @@ const JobListIndex: React.FC<{
 						className="group text-left border border-gray-200 rounded-xl p-5 hover:border-gray-400 hover:shadow-md transition-all bg-white flex flex-col"
 						onClick={() => navigate(`/jobs/new/${card.mode}`)}
 					>
-						<div className="w-full h-24 bg-gray-100 rounded-lg mb-3 flex items-center justify-center text-gray-400 text-sm text-center px-3">
-							{card.title}
-						</div>
 						<h3 className="text-base font-semibold text-gray-800 mb-1">
 							{card.title}
 							{card.beta && <BetaBadge />}
@@ -183,6 +181,7 @@ const JobListIndex: React.FC<{
 				filters={filters}
 				onCancelJob={handleCancelJob}
 			/>
+			<div className="mt-10"><RunItYourself /></div>
 		</>
 	);
 });
@@ -200,9 +199,6 @@ const JobTypeGrid: React.FC<{ toolVersions: ToolVersions | null }> = ({ toolVers
 						className="text-left border border-gray-200 rounded-xl p-6 hover:border-gray-400 hover:shadow-md transition-all bg-white"
 						onClick={() => navigate(`/jobs/new/${card.mode}`)}
 					>
-						<div className="w-full h-24 bg-gray-100 rounded-lg mb-4 flex items-center justify-center text-gray-400 text-sm">
-							{card.title}
-						</div>
 						<h3 className="text-lg font-semibold text-gray-800 mb-2">
 							{card.title}
 							{card.beta && <BetaBadge />}

@@ -1,6 +1,8 @@
 export interface NavItem {
 	label: string;
 	to: string;
+	/** Where the item leads for users who are logged in, if that is another page */
+	loggedInTo?: string;
 	/** Additional paths that should mark this item as active */
 	matchPaths?: string[];
 }
@@ -18,7 +20,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
 		key: 'analyze',
 		label: 'Analyze',
 		items: [
-			{ label: 'Run LOVAMAP', to: '/run', matchPaths: ['/jobs/*', '/segment'] },
+			{ label: 'Run LOVAMAP', to: '/run', loggedInTo: '/jobs', matchPaths: ['/jobs/*', '/segment'] },
 			{ label: 'Calculate', to: '/descriptor-calculator' },
 		],
 	},
