@@ -1,3 +1,4 @@
+import ColorPicker from "../../app/common/color-picker/color-picker";
 import { RiResetLeftFill } from "react-icons/ri";
 import Slider from "../../app/common/slider/slider";
 import { Domain } from "../../app/models/domain";
@@ -128,16 +129,7 @@ const ParticlesPanel: React.FC<DomainPanelProps> = ({
 								</select>
 							</div>
 							{!colorful && particleColorMode === 'uniform' && setParticleUniformColor && (
-								<div className="flex justify-between items-center mt-3 text-sm text-gray-700">
-									<span>Color</span>
-									<input
-										type="color"
-										value={particleUniformColor ?? '#E7F6E3'}
-										onChange={(e) => setParticleUniformColor(e.target.value)}
-										className="w-7 h-7 rounded cursor-pointer border border-gray-300"
-										title="Set uniform particle color"
-									/>
-								</div>
+								<ColorPicker label="Color" value={particleUniformColor ?? '#E7F6E3'} onChange={setParticleUniformColor} />
 							)}
 						</>
 					)}

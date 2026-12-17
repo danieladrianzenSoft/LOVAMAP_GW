@@ -9,7 +9,7 @@ import { MONOLAYER_METHODS } from "../../app/helpers/monolayer";
 import toast from "react-hot-toast";
 import { useStore } from "../../app/stores/store";
 import { downloadScaffoldGroupAsExcel, triggerDownload } from "../../app/common/excel-generator/excel-generator";
-import JobMeshViewer from "./job-mesh-viewer";
+import JobMeshViewer, { PARTICLE_COLOR } from "./job-mesh-viewer";
 import ElapsedTime from "./elapsed-time";
 import LovamapScaffoldForm from "./lovamap-scaffold-form";
 import MonolayerResults from "./monolayer-results";
@@ -533,7 +533,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
             </div>
             {meshError && <p className="text-sm text-red-500">{meshError}</p>}
             {showMesh && meshBlobUrl && (
-              <div className="mt-2"><JobMeshViewer blobUrl={meshBlobUrl} /></div>
+              <div className="mt-2"><JobMeshViewer blobUrl={meshBlobUrl} content="particles" /></div>
             )}
           </div>
         ) : particleMeshState === 'failed' || particleMeshState === 'stopped' ? (
@@ -991,7 +991,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                       </div>
                       {meshError && <p className="text-sm text-red-500">{meshError}</p>}
                       {showMesh && meshBlobUrl && (
-                        <div className="mt-2"><JobMeshViewer blobUrl={meshBlobUrl} /></div>
+                        <div className="mt-2"><JobMeshViewer blobUrl={meshBlobUrl} content="pores" /></div>
                       )}
                     </div>
                   ) : poreMeshState === 'generating' ? (
@@ -1030,7 +1030,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                       </div>
                       {particleMeshError && <p className="text-sm text-red-500">{particleMeshError}</p>}
                       {showParticleMesh && particleMeshBlobUrl && (
-                        <div className="mt-2"><JobMeshViewer blobUrl={particleMeshBlobUrl} /></div>
+                        <div className="mt-2"><JobMeshViewer blobUrl={particleMeshBlobUrl} content="particles" color={PARTICLE_COLOR} /></div>
                       )}
                     </div>
                   ) : particleMeshState === 'generating' ? (

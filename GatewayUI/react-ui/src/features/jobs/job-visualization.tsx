@@ -10,6 +10,7 @@ import SelectedPanel from '../visualization/selected-panel';
 import HiddenPanel from '../visualization/hidden-panel';
 import { Domain } from '../../app/models/domain';
 import { buildPoreColorMap } from '../visualization/testing/pore-color-testing';
+import { PARTICLE_COLOR } from './job-mesh-viewer';
 import { useUndoManager } from '../../app/common/hooks/useUndoManager';
 import useUndoShortcut from '../../app/common/hooks/undo';
 import History from '../../app/helpers/History';
@@ -273,7 +274,7 @@ const JobVisualization: React.FC = () => {
 
 	// Dimmed particles (non-colorful)
 	const defaultDimmedOptions = useMemo(
-		() => ({ color: '#E7F6E3', opacity: 1 }),
+		() => ({ color: PARTICLE_COLOR, opacity: 1 }),
 		[]
 	);
 	const dimmedParticles = !colorfulParticles;
@@ -433,6 +434,19 @@ const JobVisualization: React.FC = () => {
 							onToggleVisibility={id => toggleVisibility(id, activeCategory)}
 						/>
 					)}
+				</div>
+			)}
+
+			{particleBlobUrl && poreBlobUrl && showParticles && showPores && !colorfulParticles && (
+				<div className="pointer-events-none absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 gap-4 whitespace-nowrap rounded bg-white/90 px-3 py-1.5 text-sm text-gray-700 shadow">
+					<span className="flex items-center gap-2">
+						<span className="h-3 w-3 rounded-full border border-gray-400" style={{ backgroundColor: PARTICLE_COLOR }} />
+						Particles
+					</span>
+					<span className="flex items-center gap-2">
+						<span className="h-3 w-3 rounded-full" style={{ background: 'conic-gradient(#e11d48, #f59e0b, #16a34a, #2563eb, #9333ea, #e11d48)' }} />
+						Pores
+					</span>
 				</div>
 			)}
 

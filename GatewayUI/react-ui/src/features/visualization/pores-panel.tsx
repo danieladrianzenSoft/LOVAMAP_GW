@@ -1,3 +1,4 @@
+import ColorPicker from "../../app/common/color-picker/color-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Domain } from "../../app/models/domain";
@@ -305,17 +306,7 @@ const PoresPanel: React.FC<DomainPanelProps> = ({
 							</select>
 						</div>
 						{uniformColor != null && (
-							<div className="flex justify-between items-center mt-3 text-sm text-gray-700">
-								<span>Color</span>
-								<input
-									type="color"
-									value={uniformColor}
-									onChange={(e) => onSetUniformColor(e.target.value)}
-									disabled={!visible}
-									className="w-7 h-7 rounded cursor-pointer border border-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
-									title="Set uniform pore color"
-								/>
-							</div>
+							<ColorPicker label="Color" value={uniformColor} onChange={onSetUniformColor} disabled={!visible} />
 						)}
 					</>
 				)}
@@ -359,6 +350,15 @@ const PoresPanel: React.FC<DomainPanelProps> = ({
 								className="w-full text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:border-link-100 disabled:opacity-50"
 							/>
 
+							{isIsolated && (
+								<button
+									className="button-tag text-xs mt-1.5 w-full"
+									onClick={() => onUnisolatePore?.()}
+								>
+									Clear all
+								</button>
+							)}
+
 							{/* Selected / isolated chips */}
 							{selectedIds.size > 0 && (
 								<div className="flex flex-wrap gap-1 mt-1.5">
@@ -378,15 +378,6 @@ const PoresPanel: React.FC<DomainPanelProps> = ({
 										</span>
 									))}
 								</div>
-							)}
-
-							{isIsolated && (
-								<button
-									className="button-tag text-xs mt-1.5 w-full"
-									onClick={() => onUnisolatePore?.()}
-								>
-									Un-isolate
-								</button>
 							)}
 
 							{/* Dropdown (portal) */}

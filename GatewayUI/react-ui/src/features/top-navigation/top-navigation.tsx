@@ -6,7 +6,7 @@ import history from "../../app/helpers/History";
 import { NavLink, useLocation, Link } from 'react-router-dom';
 import logo from '../../../src/LOVAMAP_logo.png';
 import { isWhiteBackgroundRoute } from '../../app/helpers/routeTheme';
-import { FaAngleDoubleLeft, FaAngleDoubleRight } from 'react-icons/fa';
+import SidebarToggle from '../sidebar-main/sidebar-toggle';
 
 const ROUTE_LABELS: Record<string, string> = {
 	'': 'Home',
@@ -121,7 +121,7 @@ const TopNavigation: React.FC = () => {
 		<div className={`top-navigation ${bgClass}`}>
 			{/* Left side: Logo + hamburger */}
 			{!commonStore.isSidebarOpen && (
-				<div className="flex items-center space-x-4">
+				<div className="flex items-center gap-4">
 					{/* Hamburger only on mobile */}
 					<button
 						className="md:hidden focus:outline-none"
@@ -132,23 +132,11 @@ const TopNavigation: React.FC = () => {
 					</svg>
 					</button>
 
-					{/* Sidebar collapse toggle (desktop only) */}
-					<button
-						className="hidden md:flex focus:outline-none text-gray-400 hover:text-gray-600"
-						onClick={() => commonStore.setSidebarCollapsed(!commonStore.isSidebarCollapsed)}
-						aria-label={commonStore.isSidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
-						title={commonStore.isSidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
-					>
-						{commonStore.isSidebarCollapsed ? (
-							<FaAngleDoubleRight className="h-3.5 w-3.5" />
-						) : (
-							<FaAngleDoubleLeft className="h-3.5 w-3.5" />
-						)}
-					</button>
+					{/* On desktop the sidebar has its own toggle and logo, so show these only when it is hidden */}
+					{commonStore.isSidebarCollapsed && <SidebarToggle />}
 
-					{/* Logo (mobile only — desktop has it in the sidebar) */}
-					<NavLink to="/" onClick={() => commonStore.setSidebarOpen(false)} className="md:hidden">
-						<img className="mx-auto w-32 my-4" src={logo} alt="logo" />
+					<NavLink to="/" onClick={() => commonStore.setSidebarOpen(false)} className={commonStore.isSidebarCollapsed ? '' : 'md:hidden'}>
+						<img className="mx-auto w-32 md:w-28 my-4" src={logo} alt="logo" />
 					</NavLink>
 				</div>
 			)}

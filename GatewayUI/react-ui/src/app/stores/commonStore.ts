@@ -4,7 +4,7 @@ export default class CommonStore {
 	accessToken: string | null = window.localStorage.getItem('accessToken');
 	appLoaded = false;
 	isSidebarOpen = false;
-	isSidebarCollapsed = false;
+	isSidebarCollapsed = window.localStorage.getItem('sidebarCollapsed') === 'true';
 	darkMode: boolean = window.localStorage.getItem('darkMode') === 'true';
 
 	constructor() {
@@ -18,6 +18,10 @@ export default class CommonStore {
 					window.localStorage.removeItem('accessToken')
 				}
 			}
+		)
+		reaction(
+			() => this.isSidebarCollapsed,
+			collapsed => window.localStorage.setItem('sidebarCollapsed', String(collapsed))
 		)
 		reaction(
 			() => this.darkMode,

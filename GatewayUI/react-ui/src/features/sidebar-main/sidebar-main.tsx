@@ -6,6 +6,7 @@ import logo from '../../../src/LOVAMAP_logo.png';
 import { NAV_CATEGORIES } from './sidebar-nav-config';
 import { useExpandedSections } from './use-expanded-sections';
 import SidebarSection from './sidebar-section';
+import SidebarToggle from './sidebar-toggle';
 
 const SideBarMain: React.FC = () => {
 	const { commonStore, userStore } = useStore();
@@ -23,17 +24,22 @@ const SideBarMain: React.FC = () => {
 
 			<div
 				className={`
-					sidebar
+					sidebar overflow-hidden md:translate-x-0
+					md:transition-[width,visibility] md:duration-200 motion-reduce:transition-none
 					${commonStore.isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-					${commonStore.isSidebarCollapsed ? 'md:hidden' : 'md:translate-x-0'}
+					${commonStore.isSidebarCollapsed ? 'md:w-0 md:invisible md:shadow-none' : ''}
 				`}
 			>
-				<div className='flex flex-col justify-between h-full p-2 m-0 overflow-hidden'>
+				{/* Fixed width, so the content does not reflow while the sidebar slides */}
+				<div className='flex flex-col justify-between w-52 h-full p-2 m-0 overflow-hidden'>
 					<div className="flex-1 min-h-0 overflow-y-auto">
 						<div className="flex flex-col">
-							<NavLink to="/" onClick={closeSidebar}>
-								<img className="mx-auto w-40 my-4" src={logo} alt="logo" />
-							</NavLink>
+							<div className="flex items-center justify-center md:justify-between md:pl-2">
+								<NavLink to="/" onClick={closeSidebar}>
+									<img className="w-40 md:w-32 my-4" src={logo} alt="logo" />
+								</NavLink>
+								<SidebarToggle />
+							</div>
 
 							{userStore.isLoggedIn && (
 								<>
