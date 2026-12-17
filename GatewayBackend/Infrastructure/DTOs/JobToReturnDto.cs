@@ -22,6 +22,7 @@ namespace Infrastructure.DTOs
 		public string? CreatorEmail { get; set; }
 		public JsonDocument? SegmentationParams { get; set; }
 		public string? SegmentationMethod { get; set; }  // "gong" or "biomatcha", segmentation jobs only
+		public string? MonolayerMethod { get; set; }  // "cellpose" or "circles", monolayer jobs only
 		public int? ObjectCount { get; set; }
 		public List<string>? Warnings { get; set; }
 		public double? Coverage { get; set; }

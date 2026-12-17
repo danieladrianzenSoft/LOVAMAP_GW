@@ -681,6 +681,9 @@ namespace Services.Services
                 FileName = job.InputFileName,
                 SegmentationMethod = job.JobType == JobType.ParticleSegmentation
                     ? job.SegmentationMethod ?? SegmentationMethods.Gong : null,
+                MonolayerMethod = job.JobType != JobType.MonolayerAnalysis ? null
+                    : job.SegmentationParams?.RootElement.TryGetProperty("method", out var method) == true
+                        ? method.GetString() : MonolayerMethods.Cellpose,
                 ObjectCount = job.ObjectCount,
                 Warnings = job.Warnings,
                 Coverage = job.Coverage,

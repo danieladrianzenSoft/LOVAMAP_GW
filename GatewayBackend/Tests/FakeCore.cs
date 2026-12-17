@@ -45,6 +45,11 @@ public sealed class FakeCore : IAsyncDisposable
     /// <summary>The "biomatcha" part of GET /info.</summary>
     public JsonObject Info { get; set; } = new() { ["modalConfigured"] = true };
 
+    /// <summary>The "monolayerAnalysis" part of GET /info.</summary>
+    public string? MonolayerVersion { get; set; } = "0.2.0";
+    /// <summary>GET /info answers with an error.</summary>
+    public bool IsInfoDown { get; set; }
+
     /// <summary>User IDs whose GPU time was asked for.</summary>
     public ConcurrentQueue<string> UsageAsked { get; } = new();
 
@@ -58,8 +63,8 @@ public sealed class FakeCore : IAsyncDisposable
     public static IResult Error(int status, string code, string message) =>
         Results.Json(new { error = code, message }, statusCode: status);
 
-    public void Reset() => (BeforeAccept, BeforeAnswer, OnCancel, Info) =
-        (null, null, null, new() { ["modalConfigured"] = true });
+    public void Reset() => (BeforeAccept, BeforeAnswer, OnCancel, Info, MonolayerVersion, IsInfoDown) =
+        (null, null, null, new() { ["modalConfigured"] = true }, "0.2.0", false);
 
     public IEnumerable<Submission> SubmissionsOf(string jobId) => Submissions.Where(s => s.JobId == jobId);
 
@@ -115,10 +120,10 @@ public sealed class FakeCore : IAsyncDisposable
             return Results.Text(job.ToJsonString(), "application/json", statusCode: 201);
         });
 
-        _app.MapGet("/info", () => Results.Text(new JsonObject
+        _app.MapGet("/info", () => IsInfoDown ? Results.StatusCode(502) : Results.Text(new JsonObject
         {
             ["lovamap"] = "v1.0.0", ["segmentationWorkflows"] = "0.0.25", ["particleSegmentation"] = "0.0.6",
-            ["biomatcha"] = Info.DeepClone(),
+            ["monolayerAnalysis"] = MonolayerVersion, ["biomatcha"] = Info.DeepClone(),
         }.ToJsonString(), "application/json"));
 
         _app.MapGet("/users/me/compute-usage", (string endUserId) =>

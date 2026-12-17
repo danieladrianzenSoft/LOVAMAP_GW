@@ -10,6 +10,7 @@ export interface Job {
 }
 
 export type SegmentationMethod = 'gong' | 'biomatcha';
+export type MonolayerMethod = 'cellpose' | 'circles';
 
 export interface JobForList {
 	id: string;
@@ -23,6 +24,7 @@ export interface JobForList {
 	errorMessage?: string | null;
 	fileName?: string | null;
 	segmentationMethod?: SegmentationMethod | null;
+	monolayerMethod?: MonolayerMethod | null;
 	objectCount?: number | null;
 	cancelRequested?: boolean;
 }
@@ -41,8 +43,10 @@ export interface JobDetailed {
 	errorMessage?: string | null;
 	segmentationParams?: Record<string, string | number> | null;
 	segmentationMethod?: SegmentationMethod | null;
-	objectCount?: number | null; // this and the next ones: BioMATCHA only
+	monolayerMethod?: MonolayerMethod | null; // null for other job types
+	objectCount?: number | null; // this and warnings: BioMATCHA and monolayer only
 	warnings?: string[] | null;
+	// The next ones: BioMATCHA only
 	coverage?: number | null; // null: not available, not 0
 	purity?: number | null; // null: not available, not 0
 	biomatchaVersion?: string | null; // what this job ran with, not what is deployed now
@@ -73,6 +77,14 @@ export interface BiomatchaJob {
 	dx: number; // pixels are square
 	dz: number;
 	resolution: 'normal' | 'high';
+}
+
+/** Null: left out. */
+export interface MonolayerJob {
+	tifFile: File;
+	method: MonolayerMethod;
+	diameterUm: number | null;
+	pixelSizeUm: number | null;
 }
 
 /** Cloud GPU time of the user in this calendar month (UTC). */
@@ -128,6 +140,8 @@ export interface ToolVersions {
 	lovamap: string | null;
 	segmentationWorkflows: string | null;
 	particleSegmentation: string | null;
+	/** Null or missing: not set up on core, so do not offer it. Can also be "latest" or a commit. */
+	monolayerAnalysis?: string | null;
 	/** The version is null or missing while core does not know it. Only modalConfigured decides whether the method is offered. */
 	biomatcha?: { modalConfigured: boolean; version?: string | null } | null;
 }

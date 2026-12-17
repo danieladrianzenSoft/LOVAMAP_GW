@@ -4,12 +4,17 @@ import { JobDetailed, JobOutput, PreviewInfo } from "../../app/models/job";
 import {
   SEGMENTATION_METHODS, getDiameter, getResultFileName, isRunTimeout,
 } from "../../app/helpers/segmentationMethods";
+import { MONOLAYER_METHODS, MONOLAYER_TITLE } from "../../app/helpers/monolayer";
 import toast from "react-hot-toast";
 import { useStore } from "../../app/stores/store";
 import { downloadScaffoldGroupAsExcel, triggerDownload } from "../../app/common/excel-generator/excel-generator";
 import JobMeshViewer from "./job-mesh-viewer";
 import ElapsedTime from "./elapsed-time";
 import LovamapScaffoldForm from "./lovamap-scaffold-form";
+import MonolayerResults from "./monolayer-results";
+import CitationText from "./citation-text";
+import TextTooltip from "../../app/common/tooltip/tooltip";
+import { BIOMATCHA_CITATION, LOVAMAP_CITATION } from "../../app/helpers/citations";
 import SegmentationComparisonView from "./segmentation-comparison-view";
 import History from "../../app/helpers/History";
 
@@ -52,6 +57,13 @@ const formatSize = (bytes: number) =>
 const formatQuality = (value: number | null | undefined) =>
   value == null ? <span className="text-gray-400">not available</span> : `${Math.round(value * 100)}%`;
 
+const COVERAGE_HELP =
+  'How much of what looks like particle in the image, based on brightness, was segmented. A low value means that particles were missed ' +
+  'or only partly outlined. For grayscale images, this is approximate, because it depends on an automatic brightness threshold.';
+const PURITY_HELP =
+  'How much of the segmented volume looks like particle in the image, based on brightness. A low value means that outlines spill into the gaps. ' +
+  'Not calculated for grayscale images.';
+
 const CLUSTER_EXTERIOR_PORES_HELP =
   'Merges boundary pores connected through surface pathways into a single pore. ' +
   'Can give a more realistic picture near the domain boundary, but produces a few ' +
@@ -65,9 +77,11 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
 
   const isSegmentation = job.jobType === "ParticleSegmentation";
   const isLovamap = job.jobType === "Lovamap";
+  const isMonolayer = job.jobType === "MonolayerAnalysis";
   const isMeshProcessing = job.jobType === "MeshProcessing";
   const showMeshSection = canDownload && (isSegmentation || isLovamap || isMeshProcessing);
   const isBiomatcha = job.segmentationMethod === "biomatcha";
+  const citation = isBiomatcha ? BIOMATCHA_CITATION : isLovamap ? LOVAMAP_CITATION : null; // monolayer results have their own
   const foundNothing = job.objectCount === 0;
   const canRunLovamap = canDownload && isSegmentation && !foundNothing;
   const isCancelling = job.cancelRequested === true && (job.status === 'Pending' || job.status === 'Running');
@@ -600,7 +614,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
         </div>
 
         <div className="px-5 py-4">
-          <Row label="Type" value={job.jobType ?? undefined} />
+          <Row label="Type" value={isMonolayer ? MONOLAYER_TITLE : job.jobType ?? undefined} />
           {job.segmentationMethod && (
             <Row
               label="Method"
@@ -644,8 +658,8 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                         const error = await jobStore.cancelJob(job.id);
                         setCancelling(false);
                         if (error) toast.error(error);
-                        // The final status of a BioMATCHA job follows, so stay to show it
-                        if (error || isBiomatcha) onJobChanged?.();
+                        // The final status of these jobs follows, so stay to show it
+                        if (error || isBiomatcha || isMonolayer) onJobChanged?.();
                         else onBack();
                       }}
                     >
@@ -762,6 +776,32 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
             />
           )}
 
+          {isMonolayer && (
+            <Row
+              label="Method"
+              value={
+                <>
+                  {MONOLAYER_METHODS[job.monolayerMethod ?? 'cellpose'].label}
+                  <p className="mt-1 text-xs text-gray-500">To compare images or samples, use the same method for all of them.</p>
+                </>
+              }
+            />
+          )}
+          {isMonolayer && (
+            <Row
+              label="Inputs"
+              value={
+                <>
+                  <span className="text-gray-500">Approximate diameter:</span>{' '}
+                  {job.segmentationParams?.diameterUm ? `${job.segmentationParams.diameterUm} µm` : 'not entered'}
+                  {' | '}
+                  <span className="text-gray-500">Pixel size:</span>{' '}
+                  {job.segmentationParams?.pixelSizeUm ? `${job.segmentationParams.pixelSizeUm} µm` : 'not entered'}
+                </>
+              }
+            />
+          )}
+
           {job.sourceJobId && (
             <Row label="Derived From" value={job.sourceJobId} />
           )}
@@ -775,18 +815,26 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                       {job.warnings.map((warning) => <li key={warning}>{warning}</li>)}
                     </ul>
                   )}
-                  <p>
-                    <span className="text-gray-500">Objects found:</span> {job.objectCount ?? '?'}
-                    {' | '}
-                    <span className="text-gray-500">Coverage:</span> {formatQuality(job.coverage)}
-                    {' | '}
-                    <span className="text-gray-500">Purity:</span> {formatQuality(job.purity)}
+                  <div className="flex flex-wrap gap-x-6 gap-y-1">
+                    <div><span className="text-gray-500">Objects found:</span> {job.objectCount ?? '?'}</div>
+                    <div className="flex gap-2">
+                      <span className="text-gray-500"><TextTooltip label="Coverage" tooltipText={COVERAGE_HELP} /></span>
+                      {formatQuality(job.coverage)}
+                    </div>
+                    <div className="flex gap-2">
+                      <span className="text-gray-500"><TextTooltip label="Purity" tooltipText={PURITY_HELP} /></span>
+                      {formatQuality(job.purity)}
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    These do not show whether touching particles were separated correctly, so always check the preview too.
                   </p>
                 </div>
               }
             />
           )}
-          <Row
+          {isMonolayer && job.status === 'Completed' && <MonolayerResults job={job} saveBlob={saveBlob} />}
+          {!isMonolayer && <Row
             label="Results"
             value={
               canDownload ? (
@@ -802,7 +850,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                 <span className="text-sm text-gray-400">Not available</span>
               ) : undefined
             }
-          />
+          />}
 
           {outputs.length > 0 && (
             <Row
@@ -1078,6 +1126,8 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
               }
             />
           )}
+
+          {citation && job.status === 'Completed' && <Row label="Citation" value={<CitationText citation={citation} />} />}
         </div>
       </div>
 

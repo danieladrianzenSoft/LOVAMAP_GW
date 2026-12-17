@@ -28,7 +28,7 @@ const ROUTE_LABELS: Record<string, string> = {
 	jobs: 'Jobs',
 	new: 'New',
 	lovamap: 'LOVAMAP',
-	segmentation: 'Particle Segmentation',
+	segmentation: '3D Particle Segmentation',
 	mesh: 'Mesh Generation',
 	screenshots: 'Screenshots',
 	admin: 'Admin',

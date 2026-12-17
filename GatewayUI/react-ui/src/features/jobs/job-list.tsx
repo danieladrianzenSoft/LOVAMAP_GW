@@ -5,6 +5,7 @@ import { Routes, Route, useNavigate, useParams } from "react-router-dom";
 import RunLovamap from "./run-lovamap";
 import RunSegmentation from "./run-segmentation";
 import RunMesh from "./run-mesh";
+import RunMonolayer from "./run-monolayer";
 import { JobDetailed, JobForList, ToolVersions } from '../../app/models/job';
 import { formatDate } from '../../app/utils/format-date';
 import JobDetail from './job-detail';
@@ -12,6 +13,7 @@ import { FaArrowLeft, FaSpinner } from 'react-icons/fa';
 import JobTable from './job-table';
 import VersionBadge from './version-badge';
 import { getSegmentationVersion } from '../../app/helpers/segmentationMethods';
+import { MONOLAYER_DESCRIPTION, MONOLAYER_TITLE, isMonolayerAvailable } from '../../app/helpers/monolayer';
 import toast from 'react-hot-toast';
 
 const BetaBadge: React.FC = () => (
@@ -26,14 +28,22 @@ const getVersionForMode = (mode: string, versions: ToolVersions | null): string 
 		case 'lovamap': return versions.lovamap;
 		case 'segmentation': return getSegmentationVersion(versions);
 		case 'mesh': return versions.segmentationWorkflows;
+		case 'monolayer': return versions.monolayerAnalysis ?? null;
 		default: return null;
 	}
 };
 
+// In the order they are usually done
 const jobTypeCards = [
 	{
+		mode: 'monolayer' as const,
+		title: MONOLAYER_TITLE,
+		description: MONOLAYER_DESCRIPTION,
+		beta: false,
+	},
+	{
 		mode: 'segmentation' as const,
-		title: 'Particle Segmentation',
+		title: '3D Particle Segmentation',
 		description: 'Segment microscope .tif images into voxelized particle data (.json) and a 3D mesh for visualization. The output is ready for direct use in a LOVAMAP analysis job.',
 		beta: false,
 	},
@@ -50,6 +60,9 @@ const jobTypeCards = [
 		beta: false,
 	},
 ];
+
+const getJobTypeCards = (versions: ToolVersions | null) =>
+	jobTypeCards.filter((card) => card.mode !== 'monolayer' || isMonolayerAvailable(versions));
 
 /* ── Sub-view: Page header with optional back arrow ── */
 const PageHeader: React.FC<{ title: React.ReactNode; backTo?: string }> = ({ title, backTo }) => {
@@ -124,7 +137,7 @@ const JobListIndex: React.FC<{
 			<h2 className="text-lg font-semibold text-gray-700 mb-3">Submit Job</h2>
 			{/* Compact buttons on smaller screens */}
 			<div className="flex flex-col gap-2 mb-6 lg:hidden">
-				{jobTypeCards.map((card) => (
+				{getJobTypeCards(toolVersions).map((card) => (
 					<button
 						key={card.mode}
 						className="group flex items-center justify-between border border-gray-200 rounded-lg px-4 py-3 hover:border-gray-400 hover:shadow-sm transition-all bg-white"
@@ -140,8 +153,8 @@ const JobListIndex: React.FC<{
 				))}
 			</div>
 			{/* Full cards on large+ screens */}
-			<div className="hidden lg:grid lg:grid-cols-3 gap-4 mb-8">
-				{jobTypeCards.map((card) => (
+			<div className={`hidden lg:grid gap-4 mb-8 ${isMonolayerAvailable(toolVersions) ? 'lg:grid-cols-2 xl:grid-cols-4' : 'lg:grid-cols-3'}`}>
+				{getJobTypeCards(toolVersions).map((card) => (
 					<button
 						key={card.mode}
 						className="group text-left border border-gray-200 rounded-xl p-5 hover:border-gray-400 hover:shadow-md transition-all bg-white flex flex-col"
@@ -180,8 +193,8 @@ const JobTypeGrid: React.FC<{ toolVersions: ToolVersions | null }> = ({ toolVers
 	return (
 		<>
 			<PageHeader title="Submit Job" backTo="/jobs" />
-			<div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-				{jobTypeCards.map((card) => (
+			<div className={`grid grid-cols-1 gap-6 ${isMonolayerAvailable(toolVersions) ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+				{getJobTypeCards(toolVersions).map((card) => (
 					<button
 						key={card.mode}
 						className="text-left border border-gray-200 rounded-xl p-6 hover:border-gray-400 hover:shadow-md transition-all bg-white"
@@ -213,7 +226,7 @@ const LovamapFormView: React.FC<{ onSubmitted: () => void; toolVersions: ToolVer
 
 const SegmentationFormView: React.FC<{ onSubmitted: () => void; toolVersions: ToolVersions | null }> = ({ onSubmitted, toolVersions }) => (
 	<>
-		<PageHeader title={<>Particle Segmentation<VersionBadge version={getSegmentationVersion(toolVersions)} /></>} backTo="/jobs" />
+		<PageHeader title={<>3D Particle Segmentation<VersionBadge version={getSegmentationVersion(toolVersions)} /></>} backTo="/jobs" />
 		<RunSegmentation onJobSubmitted={onSubmitted} />
 	</>
 );
@@ -222,6 +235,13 @@ const MeshFormView: React.FC<{ onSubmitted: () => void; toolVersions: ToolVersio
 	<>
 		<PageHeader title={<>Mesh Generation<VersionBadge version={toolVersions?.segmentationWorkflows} /></>} backTo="/jobs" />
 		<RunMesh onJobSubmitted={onSubmitted} />
+	</>
+);
+
+const MonolayerFormView: React.FC<{ onSubmitted: () => void; toolVersions: ToolVersions | null }> = ({ onSubmitted, toolVersions }) => (
+	<>
+		<PageHeader title={<>{MONOLAYER_TITLE}<VersionBadge version={toolVersions?.monolayerAnalysis} /></>} backTo="/jobs" />
+		<RunMonolayer onJobSubmitted={onSubmitted} />
 	</>
 );
 
@@ -372,6 +392,7 @@ const JobList: React.FC = () => {
 				<Route path="new/lovamap" element={<LovamapFormView onSubmitted={handleJobSubmitted} toolVersions={jobStore.toolVersions} />} />
 				<Route path="new/segmentation" element={<SegmentationFormView onSubmitted={handleJobSubmitted} toolVersions={jobStore.toolVersions} />} />
 				<Route path="new/mesh" element={<MeshFormView onSubmitted={handleJobSubmitted} toolVersions={jobStore.toolVersions} />} />
+				<Route path="new/monolayer" element={<MonolayerFormView onSubmitted={handleJobSubmitted} toolVersions={jobStore.toolVersions} />} />
 				<Route path=":jobId" element={<JobDetailView jobs={jobStore.jobsRan} onDownloadResults={downloadJobResults} onJobSubmitted={handleJobSubmitted} />} />
 			</Routes>
 		</div>

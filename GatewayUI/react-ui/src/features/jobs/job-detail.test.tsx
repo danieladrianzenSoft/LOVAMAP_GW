@@ -43,8 +43,9 @@ test('a completed BioMATCHA job', async () => {
 	expect(page()).toContain('Cellpose AI');
 	expect(page()).toContain('gel.tif');
 	expect(page()).toContain('Few objects.');
-	expect(page()).toContain('Coverage: 75%');
-	expect(page()).toContain('Purity: not available');
+	expect(page()).toMatch(/Coverage.*missed.*75%/);
+	expect(page()).toMatch(/Purity.*Not calculated for grayscale images\.not available/);
+	expect(page()).toContain('whether touching particles were separated correctly');
 	expect(page()).toContain('Diameter (µm): 80');
 	expect(page()).toContain('dx = 0.5, dy = 0.5, dz = 2');
 	expect(page()).toContain('gel_qc.csv');
@@ -100,4 +101,23 @@ test('a job without a version does not mention it', async () => {
 	expect(screen.getByText('Cellpose AI')).not.toHaveAttribute('title');
 	expect(page()).not.toContain('0.3.0');
 	expect(page()).not.toMatch(/unknown/i);
+});
+
+test.each([
+	[{}, 'cpsam_v2', 'https://doi.org/10.1101/2025.04.28.651001'],
+	[{ jobType: 'Lovamap', segmentationMethod: null }, 'Riley, L., Cheng, P., & Segura, T.', 'https://doi.org/10.1038/s43588-023-00551-x'],
+])('the citation of a job %#', async (change, text, url) => {
+	await show(change);
+	expect(page()).toContain(text);
+	expect(screen.getByRole('link', { name: url })).toHaveAttribute('href', url);
+	expect(page()).not.toContain('DINOv3'); // only the model of monolayer jobs is built on it
+});
+
+test.each([
+	['Watershed', { segmentationMethod: 'gong' }],
+	['mesh', { jobType: 'MeshProcessing', segmentationMethod: null }],
+	['failed', { status: 'Failed', hasResults: false }],
+])('no citation for a %s job', async (_, change) => {
+	await show(change);
+	expect(page()).not.toContain('Citation');
 });

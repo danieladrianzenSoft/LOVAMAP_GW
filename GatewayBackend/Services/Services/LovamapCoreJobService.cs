@@ -305,13 +305,15 @@ namespace Services.Services
 
 			if (!response.IsSuccessStatusCode)
 			{
-				// A BioMATCHA job that core has not confirmed. It may still be uploading, or the answer got lost.
+				// A job that core has not confirmed. It may still be uploading, or the answer got lost.
 				if (response.StatusCode == System.Net.HttpStatusCode.NotFound
-					&& job.SegmentationMethod == SegmentationMethods.Biomatcha && !job.IsSubmittedToCore)
+					&& job.IsFollowedFromTheStart() && !job.IsSubmittedToCore)
 				{
 					if (DateTime.UtcNow - job.SubmittedAt < BiomatchaLimits.UnclearFor(_configuration)) return (false, job);
 					await _jobRepository.UpdateJobFromCoreAsync(jobId, JobStatus.Failed, null,
-						"The processing server never received this job. No GPU time was used, so you can submit it again.", DateTime.UtcNow);
+						job.SegmentationMethod == SegmentationMethods.Biomatcha
+							? "The processing server never received this job. No GPU time was used, so you can submit it again."
+							: "The processing server never received this job. Please submit it again.", DateTime.UtcNow);
 					await _context.SaveChangesAsync();
 					return (true, job);
 				}
@@ -364,7 +366,7 @@ namespace Services.Services
 
 			if (!job.IsSubmittedToCore)
 			{
-				// Found a BioMATCHA job whose submission was unclear
+				// Found a job whose submission was unclear
 				job.IsSubmittedToCore = true;
 				await _context.SaveChangesAsync();
 			}
@@ -372,7 +374,7 @@ namespace Services.Services
 			// Repeated until the job stops, because the first request may have come before core had the job.
 			// Core ignores the extra ones.
 			if (job.CancelRequestedAt != null && (JobStatus)coreJob.Status is JobStatus.Pending or JobStatus.Running)
-				await CancelBiomatchaJobAsync(job, CancellationToken.None);
+				await CancelAtCoreAsync(job, CancellationToken.None);
 
 			// Reset retry count on successful poll
 			if (job.RetryCount > 0)
@@ -581,8 +583,8 @@ namespace Services.Services
 			if (job.Status != JobStatus.Pending && job.Status != JobStatus.Running)
 				return (false, "Job is not cancellable (current status: " + job.Status + ")");
 
-			if (job.SegmentationMethod == SegmentationMethods.Biomatcha)
-				return await CancelBiomatchaJobAsync(job, ct);
+			if (job.IsFollowedFromTheStart())
+				return await CancelAtCoreAsync(job, ct);
 
 			try
 			{
@@ -607,7 +609,7 @@ namespace Services.Services
 		/// Only asks core to stop the job. The poller then finds the final status: Stopped, or Completed if the
 		/// job had just finished.
 		/// </summary>
-		private async Task<(bool Succeeded, string? ErrorMessage)> CancelBiomatchaJobAsync(Job job, CancellationToken ct)
+		private async Task<(bool Succeeded, string? ErrorMessage)> CancelAtCoreAsync(Job job, CancellationToken ct)
 		{
 			try
 			{
@@ -629,7 +631,7 @@ namespace Services.Services
 			}
 			catch (Exception ex)
 			{
-				_logger.LogWarning(ex, "Failed to cancel BioMATCHA job {JobId}", job.Id);
+				_logger.LogWarning(ex, "Failed to cancel job {JobId}", job.Id);
 				return (false, "The processing server did not answer. The job may still be running. Please try again.");
 			}
 		}
@@ -1164,6 +1166,9 @@ namespace Services.Services
 
 			if (job.Status != JobStatus.Completed)
 				return (false, "Job is not completed.", null, null);
+
+			if (job.JobType == JobType.MonolayerAnalysis)
+				return (false, "A monolayer analysis cannot be saved as a scaffold.", null, null);
 
 			if (job.CreatorId != userId && !isAdmin)
 				return (false, "Unauthorized.", null, null);

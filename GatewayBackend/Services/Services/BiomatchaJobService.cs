@@ -30,7 +30,7 @@ namespace Services.Services
 			_logger = logger;
 		}
 
-		public async Task<BiomatchaSubmitResult> SubmitAsync(BiomatchaJobSubmissionDto dto, string userId)
+		public async Task<JobSubmitResult> SubmitAsync(BiomatchaJobSubmissionDto dto, string userId)
 		{
 			if (dto.SubmissionId is { } known && await FindSubmittedAsync(known, userId) is { } earlier) return earlier;
 
@@ -84,7 +84,7 @@ namespace Services.Services
 			{
 				response = await _core.SubmitLargeJobAsync(form);
 			}
-			catch (Exception ex) when (NeverSent(ex))
+			catch (Exception ex) when (CoreSubmission.NeverSent(ex))
 			{
 				_logger.LogError(ex, "Could not connect to core to submit BioMATCHA job {JobId}", job.Id);
 				return await RefuseAsync(job, 503, null, "The processing server could not be reached. Nothing was submitted.");
@@ -106,14 +106,12 @@ namespace Services.Services
 				}
 
 				var body = await response.Content.ReadAsStringAsync();
-				var error = ParseError(body);
+				var error = CoreSubmission.ParseError(body);
 				_logger.LogWarning("Core answered {Status} to BioMATCHA job {JobId}: {Body}", response.StatusCode, job.Id, body);
 
-				// A 409 for our own ID means that core already has this job. Server errors without a code of
-				// core's own come from a proxy, or from core after it may have saved the job.
+				// A 409 for our own ID means that core already has this job
 				var alreadyThere = response.StatusCode == HttpStatusCode.Conflict && error?.Code is null or "job_exists";
-				var unclear = error?.Code == null && ((int)response.StatusCode >= 500 || response.StatusCode == HttpStatusCode.RequestTimeout);
-				if (alreadyThere || unclear) return new(job);
+				if (alreadyThere || CoreSubmission.IsUnclear(response.StatusCode, error)) return new(job);
 
 				if (error?.Code == "end_user_not_allowed")
 				{
@@ -128,7 +126,7 @@ namespace Services.Services
 		}
 
 		/// <summary>The job of an earlier attempt to send the same submission, if there was one.</summary>
-		private async Task<BiomatchaSubmitResult?> FindSubmittedAsync(Guid id, string userId)
+		private async Task<JobSubmitResult?> FindSubmittedAsync(Guid id, string userId)
 		{
 			if (await _jobs.GetJobByIdAsync(id) is not { } job) return null;
 			if (job.CreatorId != userId) return new(null, Status: 409, ErrorMessage: "This submission ID is already in use.");
@@ -138,34 +136,13 @@ namespace Services.Services
 			return new(job, job.IsSubmittedToCore);
 		}
 
-		private async Task<BiomatchaSubmitResult> RefuseAsync(Job job, int status, string? code, string message, DateTime? resetsAt = null)
+		private async Task<JobSubmitResult> RefuseAsync(Job job, int status, string? code, string message, DateTime? resetsAt = null)
 		{
 			job.Status = JobStatus.Failed;
 			job.ErrorMessage = message;
 			job.CompletedAt = DateTime.UtcNow;
 			await _context.SaveChangesAsync();
 			return new(null, false, status, code, message, resetsAt);
-		}
-
-		/// <summary>No connection was made, or logging in to core failed, so the job was certainly not sent.</summary>
-		private static bool NeverSent(Exception ex) => ex is InvalidOperationException
-			|| ex is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError
-				or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError };
-
-		private record CoreError(string? Code, string? Message, DateTime? ResetsAt);
-
-		private static CoreError? ParseError(string body)
-		{
-			try
-			{
-				using var json = JsonDocument.Parse(body);
-				if (json.RootElement.ValueKind != JsonValueKind.Object) return null;
-				string? Text(string name) => json.RootElement.TryGetProperty(name, out var value)
-					&& value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-				return new(Text("error"), Text("message"),
-					DateTime.TryParse(Text("resetsAt"), null, System.Globalization.DateTimeStyles.RoundtripKind, out var date) ? date : null);
-			}
-			catch (JsonException) { return null; }
 		}
 
 		public async Task<GpuUsageDto?> GetGpuUsageAsync(string userId, CancellationToken ct = default)

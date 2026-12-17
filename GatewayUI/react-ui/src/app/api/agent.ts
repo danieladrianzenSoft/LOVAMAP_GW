@@ -9,7 +9,7 @@ import { DescriptorType, DescriptorTypeToUpdate } from "../models/descriptorType
 import { Image, ImageCategory, ImageToCreate, ImageToUpdate } from "../models/image";
 import environment from "../environments/environment"
 import { Domain } from "../models/domain";
-import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, MeshStatusResponse, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
+import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, MonolayerJob, MeshStatusResponse, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
 import { ScaffoldWithMissingThumbnail } from "../models/scaffold";
 import { ParticleDiameter, PoreInfo, PoreInfoForScaffoldGroup } from "../models/poreInfo";
 import { DomainMetadata } from "../models/domainMetadata";
@@ -291,6 +291,17 @@ const Jobs = {
         formData.append('TifFile', job.tifFile);
 
         const response = await axios.post<ApiResponse<JobForList>>(`/jobs/submit-biomatcha-job`, formData);
+        return response.data;
+    },
+    /** The status code of the result is 202 if core has not confirmed the job yet. */
+    submitMonolayerJob: async (job: MonolayerJob) => {
+        const formData = new FormData();
+        formData.append('TifFile', job.tifFile);
+        formData.append('Method', job.method);
+        if (job.diameterUm != null) formData.append('DiameterUm', job.diameterUm.toString());
+        if (job.pixelSizeUm != null) formData.append('PixelSizeUm', job.pixelSizeUm.toString());
+
+        const response = await axios.post<ApiResponse<JobForList>>(`/jobs/submit-monolayer-job`, formData);
         return response.data;
     },
     getGpuUsage: () => requests.get<ApiResponse<GpuUsage>>('/jobs/gpu-usage'),

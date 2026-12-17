@@ -187,6 +187,7 @@ builder.Services.AddScoped<IDomainService, DomainService>();
 builder.Services.AddScoped<IModelMapper, ModelMapper>();
 builder.Services.AddScoped<ILovamapCoreJobService, LovamapCoreJobService>();
 builder.Services.AddScoped<IBiomatchaJobService, BiomatchaJobService>();
+builder.Services.AddScoped<IMonolayerJobService, MonolayerJobService>();
 builder.Services.AddScoped<ITifValidationService, TifValidationService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IAISearchService, AISearchService>();

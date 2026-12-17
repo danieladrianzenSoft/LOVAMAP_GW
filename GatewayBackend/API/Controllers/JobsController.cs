@@ -22,8 +22,9 @@ public class JobsController : ControllerBase
 	private readonly IUserAuthHelper _userAuthHelper;
 	private readonly IModelMapper _modelMapper;
 	private readonly IBiomatchaJobService _biomatcha;
+	private readonly IMonolayerJobService _monolayer;
 
-	public JobsController(ILogger<JobsController> logger, ILovamapCoreJobService jobService, IConfiguration configuration, IUserService userService, IUserAuthHelper userAuthHelper, IModelMapper modelMapper, IBiomatchaJobService biomatcha)
+	public JobsController(ILogger<JobsController> logger, ILovamapCoreJobService jobService, IConfiguration configuration, IUserService userService, IUserAuthHelper userAuthHelper, IModelMapper modelMapper, IBiomatchaJobService biomatcha, IMonolayerJobService monolayer)
 	{
 		_logger = logger;
 		_jobService = jobService;
@@ -32,6 +33,7 @@ public class JobsController : ControllerBase
 		_userAuthHelper = userAuthHelper;
 		_modelMapper = modelMapper;
 		_biomatcha = biomatcha;
+		_monolayer = monolayer;
 	}
 
 	/// <summary>
@@ -167,15 +169,28 @@ public class JobsController : ControllerBase
 		var currentUserId = _userService.GetCurrentUserId();
 		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
 
-		var result = await _biomatcha.SubmitAsync(dto, currentUserId);
+		return SubmitAnswer(await _biomatcha.SubmitAsync(dto, currentUserId), "Segmentation job submitted");
+	}
 
+	/// <summary>The status codes mean the same as for BioMATCHA jobs.</summary>
+	[HttpPost("submit-monolayer-job")]
+	public async Task<IActionResult> SubmitMonolayerJob([FromForm] MonolayerJobSubmissionDto dto)
+	{
+		var currentUserId = _userService.GetCurrentUserId();
+		if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+
+		return SubmitAnswer(await _monolayer.SubmitAsync(dto, currentUserId), "Monolayer job submitted");
+	}
+
+	private IActionResult SubmitAnswer(JobSubmitResult result, string submitted)
+	{
 		if (result.Job == null)
 			return StatusCode(result.Status, new ApiResponse<object>(result.Status, result.ErrorMessage,
 				new { resetsAt = result.QuotaResetsAt }) { ErrorCode = result.ErrorCode });
 
 		var job = _modelMapper.MapToJobToReturnDto(result.Job);
 		return result.Confirmed
-			? StatusCode(201, new ApiResponse<JobToReturnDto>(201, "Segmentation job submitted", job))
+			? StatusCode(201, new ApiResponse<JobToReturnDto>(201, submitted, job))
 			: StatusCode(202, new ApiResponse<JobToReturnDto>(202,
 				"The processing server has not confirmed this job yet. Please do not submit it again.", job));
 	}
@@ -519,7 +534,7 @@ public class JobsController : ControllerBase
 			return BadRequest(new ApiResponse<string>(400, errorMessage ?? "Cannot cancel job"));
 
 		// 202: the final status follows
-		return job.SegmentationMethod == SegmentationMethods.Biomatcha
+		return job.IsFollowedFromTheStart()
 			? StatusCode(202, new ApiResponse<string>(202, "Cancelling the job"))
 			: Ok(new ApiResponse<string>(200, "Job cancelled"));
 	}

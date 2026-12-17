@@ -132,7 +132,7 @@ const Publications: React.FC = () => {
 			setDescriptorRules(initial);
 			const jobList = await jobStore.getAllJobs();
 			setJobs((jobList ?? [])
-				.filter(j => j.status === 'Completed')
+				.filter(j => j.status === 'Completed' && j.jobType !== 'MonolayerAnalysis') // has no descriptors
 				.map(j => ({
 					id: j.id,
 					label: `${j.id.slice(0, 8)}... · ${new Date(j.submittedAt).toLocaleDateString()} · ${j.status}`,

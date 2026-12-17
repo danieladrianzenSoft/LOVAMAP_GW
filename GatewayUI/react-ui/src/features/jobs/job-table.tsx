@@ -8,12 +8,14 @@ import PaginationControls from "../../app/common/pagination-controls/pagination-
 import ElapsedTime from "./elapsed-time";
 import { formatDate } from "../../app/utils/format-date";
 import { SEGMENTATION_METHODS } from "../../app/helpers/segmentationMethods";
+import { MONOLAYER_METHODS } from "../../app/helpers/monolayer";
 
 export const formatJobType = (jobType?: string): string => {
 	switch (jobType) {
 		case 'Lovamap': return 'LOVAMAP';
 		case 'ParticleSegmentation': return 'Segmentation';
 		case 'MeshProcessing': return 'Mesh';
+		case 'MonolayerAnalysis': return 'Monolayer';
 		default: return jobType ?? '—';
 	}
 };
@@ -67,6 +69,7 @@ const FilterBar: React.FC<{ filters: JobTableFilters }> = ({ filters }) => (
 				<option value="Lovamap">LOVAMAP</option>
 				<option value="ParticleSegmentation">Segmentation</option>
 				<option value="MeshProcessing">Mesh</option>
+				<option value="MonolayerAnalysis">Monolayer</option>
 			</select>
 		</div>
 		<div>
@@ -130,9 +133,9 @@ const JobTable: React.FC<JobTableProps> = observer(({
 		{ header: 'Type', render: (job) => (
 			<span className="inline-flex items-center gap-2">
 				{formatJobType(job.jobType)}
-				{job.segmentationMethod && (
+				{(job.segmentationMethod || job.monolayerMethod) && (
 					<span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-500 whitespace-nowrap">
-						{SEGMENTATION_METHODS[job.segmentationMethod].label}
+						{job.segmentationMethod ? SEGMENTATION_METHODS[job.segmentationMethod].label : MONOLAYER_METHODS[job.monolayerMethod!].label}
 					</span>
 				)}
 			</span>

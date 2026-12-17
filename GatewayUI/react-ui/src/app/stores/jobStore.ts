@@ -1,7 +1,7 @@
 import { makeAutoObservable, runInAction } from "mobx";
 import * as signalR from "@microsoft/signalr";
 import agent from "../api/agent";
-import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
+import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, MonolayerJob, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
 import { store } from "./store";
 import environment from "../environments/environment";
 import { formatResetDate, isBiomatchaAvailable } from "../helpers/segmentationMethods";
@@ -149,6 +149,18 @@ export default class JobStore {
 				'The server did not answer. The job may have been submitted, so check your job list first. ' +
 				'Submitting again without changes is safe: it will not start a second run.'
 			);
+		}
+	};
+
+	/** Returns whether core has confirmed the job. */
+	submitMonolayerJob = async (job: MonolayerJob): Promise<{ confirmed: boolean }> => {
+		try {
+			const response = await agent.Jobs.submitMonolayerJob(job);
+			return { confirmed: response.statusCode !== 202 };
+		} catch (error: any) {
+			console.error('Error submitting monolayer job:', error);
+			const hasAnswer = !error?.isAxiosError && typeof error?.message === 'string' && error.message;
+			throw new Error(hasAnswer ? error.message : 'The server did not answer. Please check your job list before you submit again.');
 		}
 	};
 

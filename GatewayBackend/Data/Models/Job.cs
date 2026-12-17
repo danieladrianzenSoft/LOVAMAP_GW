@@ -34,9 +34,10 @@ namespace Data.Models
 		// Segmentation jobs only. Null for jobs from before there was a choice, which are all Gong.
 		public string? SegmentationMethod { get; set; } // see SegmentationMethods
 
-		// BioMATCHA jobs only, filled in when the job completes
+		// BioMATCHA and monolayer jobs only, filled in when the job completes
 		public int? ObjectCount { get; set; }
 		public List<string>? Warnings { get; set; } // to show to the user: a completed job can still be a poor segmentation
+		// The next ones: BioMATCHA only
 		public double? Coverage { get; set; } // 0 to 1. Null: not available, not 0
 		public double? Purity { get; set; }   // 0 to 1. Null: not available, not 0
 		/// <summary>
@@ -46,6 +47,14 @@ namespace Data.Models
 		public string? BiomatchaCodeVersion { get; set; }
 		/// <summary>The user cancelled the job, but core has not given the final status yet.</summary>
 		public DateTime? CancelRequestedAt { get; set; }
+
+		/// <summary>
+		/// The poller follows the job from the moment it is saved, and only core decides its final status, also
+		/// after cancelling. The other jobs are followed once core has confirmed them, and cancelled here at once.
+		/// </summary>
+		public bool IsFollowedFromTheStart() =>
+			SegmentationMethod == SegmentationMethods.Biomatcha || JobType == JobType.MonolayerAnalysis;
+
 		public virtual ICollection<GlobalDescriptor> GlobalDescriptors { get; set; } = new List<GlobalDescriptor>();
 		public virtual ICollection<PoreDescriptor> PoreDescriptors { get; set; } = new List<PoreDescriptor>();
 		public virtual ICollection<OtherDescriptor> OtherDescriptors { get; set; } = new List<OtherDescriptor>();
@@ -71,6 +80,7 @@ namespace Data.Models
 	{
 		Lovamap,
 		ParticleSegmentation,
-		MeshProcessing
+		MeshProcessing,
+		MonolayerAnalysis // saved as numbers, so only add new types at the end
 	}
 }
