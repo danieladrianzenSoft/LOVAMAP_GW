@@ -29,7 +29,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
 			{ label: 'Interact', to: '/visualize' },
 			{ label: 'Explore Scaffolds', to: '/explore' },
 			{ label: 'Explore Data', to: '/data' },
-			{ label: 'Download Data', to: '/experiments' },
+			{ label: 'Download Data', to: '/download' },
 		],
 	},
 	{

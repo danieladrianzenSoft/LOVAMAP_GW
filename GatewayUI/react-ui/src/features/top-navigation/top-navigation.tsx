@@ -22,7 +22,7 @@ const ROUTE_LABELS: Record<string, string> = {
 	data: 'Data',
 	'descriptor-calculator': 'Descriptor Calculator',
 	publications: 'Publications',
-	experiments: 'Experiments',
+	download: 'Download Data',
 	'my-scaffolds': 'My Scaffolds',
 	run: 'Run',
 	jobs: 'Jobs',

@@ -200,7 +200,7 @@ const PublicationData: React.FC = () => {
 			params.set('publicationPublishedAt', new Date(publication.publishedAt).toISOString());
 			params.set('publicationDoi', publication.doi);
 		}
-		navigate(`/experiments?${params.toString()}`);
+		navigate(`/download?${params.toString()}`);
 	};
 
 	const redirectToLoginWithIntent = (intentQuery: string) => {

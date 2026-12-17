@@ -66,7 +66,7 @@ const ScaffoldGroupDetails: React.FC<ScaffoldGroupDetailsProps> = ({ scaffoldGro
 	}, [scaffoldGroup.id]);
 
 	const navigateToCustomExperiment = useCallback(() => {
-		History.push(`/experiments?scaffoldGroupId=${scaffoldGroup.id}`);
+		History.push(`/download?scaffoldGroupId=${scaffoldGroup.id}`);
 	}, [scaffoldGroup.id]);
 
 	const getPoreInfo = useCallback(async (scaffoldGroupId: number, descriptorTypeIds: number[]) => {

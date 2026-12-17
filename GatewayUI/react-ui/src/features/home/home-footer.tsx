@@ -15,7 +15,7 @@ const footerLinks = [
     links: [
       { label: 'Explore Scaffolds', to: '/explore' },
       { label: 'Explore Data', to: '/data' },
-      { label: 'Download Data', to: '/experiments' },
+      { label: 'Download Data', to: '/download' },
     ],
   },
   {

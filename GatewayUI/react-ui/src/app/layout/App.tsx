@@ -123,7 +123,8 @@ const MainLayout: React.FC = observer(() => {
             <Route path="/descriptor-calculator" element={<DescriptorCalculator />} />
             <Route path="/publications" element={<Publications />} />
             <Route path="/publications/:publicationId/data" element={<PublicationData />} />
-            <Route path="/experiments" element={<ProtectedRoute element={<CreateExperiments />} />} />
+            <Route path="/download" element={<ProtectedRoute element={<CreateExperiments />} />} />
+            <Route path="/experiments" element={<RedirectToDownload />} />
             <Route path="/my-scaffolds" element={<ProtectedRoute element={<ScaffoldGroupUploads />} />} />
             <Route path="/run" element={<JobsMain />} />
             <Route path="/jobs/:jobId/visualize" element={<ProtectedRoute element={<JobVisualization />} />} />
@@ -147,6 +148,9 @@ const MainLayout: React.FC = observer(() => {
     </div>
   );
 });
+
+// The old address. Links to it can contain a selection.
+const RedirectToDownload = () => <Navigate to={{ pathname: '/download', search: useLocation().search }} replace />;
 
 const ProtectedRoute = observer(({ element, requiredRole }: { element: JSX.Element, requiredRole?: string }) => {
   const { commonStore, userStore } = useStore();

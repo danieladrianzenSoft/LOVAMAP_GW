@@ -105,7 +105,7 @@ const CreateExperiments = () => {
     } = useScaffoldGroupFiltering(true, setIsLoading);
 
     // Pre-select scaffold group(s) from URL query params:
-    // /experiments?scaffoldGroupId=123 or /experiments?scaffoldGroupIds=123,456&stage=2
+    // /download?scaffoldGroupId=123 or /download?scaffoldGroupIds=123,456&stage=2
     useEffect(() => {
         const scaffoldGroupIdParam = initialScaffoldGroupIdParam;
         const scaffoldGroupIdsParam = initialScaffoldGroupIdsParam;
@@ -520,7 +520,7 @@ const CreateExperiments = () => {
     return (
         <div className="flex mx-auto py-8 px-6">
             <div className="flex-1 pr-4">
-                <div className="mb-8 text-3xl text-gray-700 font-bold">Customize downloads</div>
+                <div className="mb-8 text-3xl text-gray-700 font-bold">Download Data</div>
                 {publicationContext && (
                     <div className="mb-6 rounded-lg border border-secondary-200 bg-white px-4 py-3 text-sm text-gray-700">
                         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
