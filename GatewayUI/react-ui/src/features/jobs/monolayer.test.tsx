@@ -254,3 +254,11 @@ test.each([
 test('no citation for a method we do not know', () => {
 	expect([getMonolayerCitation(undefined), getMonolayerCitation({ method: 'watershed' })]).toEqual([null, null]);
 });
+
+test('the images open in full size', async () => {
+	await show(example());
+	for (const name of ['Your input', 'Particles found', 'Histogram of the particle diameters']) {
+		expect(screen.getByRole('link', { name })).toHaveAttribute('target', '_blank');
+	}
+	expect((URL.createObjectURL as jest.Mock).mock.calls.map(([blob]) => blob.type)).toEqual(Array(3).fill('image/png'));
+});

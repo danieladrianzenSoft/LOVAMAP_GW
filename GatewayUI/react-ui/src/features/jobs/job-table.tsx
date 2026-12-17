@@ -8,7 +8,7 @@ import PaginationControls from "../../app/common/pagination-controls/pagination-
 import ElapsedTime from "./elapsed-time";
 import { formatDate } from "../../app/utils/format-date";
 import { SEGMENTATION_METHODS } from "../../app/helpers/segmentationMethods";
-import { MONOLAYER_METHODS } from "../../app/helpers/monolayer";
+import { MONOLAYER_METHODS, MONOLAYER_TITLE } from "../../app/helpers/monolayer";
 
 export const formatJobType = (jobType?: string): string => {
 	switch (jobType) {
@@ -18,6 +18,14 @@ export const formatJobType = (jobType?: string): string => {
 		case 'MonolayerAnalysis': return 'Monolayer';
 		default: return jobType ?? '—';
 	}
+};
+
+/** The full names, as on the cards of the Jobs page. */
+export const JOB_TYPE_TITLES: Record<string, string> = {
+	Lovamap: 'LOVAMAP Analysis',
+	ParticleSegmentation: '3D Particle Segmentation',
+	MeshProcessing: 'Mesh Generation',
+	MonolayerAnalysis: MONOLAYER_TITLE,
 };
 
 export interface JobTableFilters {

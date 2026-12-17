@@ -121,3 +121,36 @@ test.each([
 	await show(change);
 	expect(page()).not.toContain('Citation');
 });
+
+test.each([
+	['ParticleSegmentation', '3D Particle Segmentation'], ['Lovamap', 'LOVAMAP Analysis'],
+	['MeshProcessing', 'Mesh Generation'], ['SomethingNew', 'SomethingNew'],
+])('the type %s is shown as %s', async (jobType, title) => {
+	await show({ jobType, segmentationMethod: null });
+	expect(page()).toContain(`Type${title}`);
+});
+
+describe('the order of the rows', () => {
+	const labels = () => Array.from(document.querySelectorAll('.grid-cols-12 > .col-span-4')).map((label) => label.textContent);
+
+	test.each([
+		['Cellpose AI', { coverage: 0.9 }, ['Inputs', 'Validation', 'Quality', 'Mesh', 'Results', 'All result files', 'LOVAMAP AnalysisBeta', 'Citation']],
+		['Watershed', { segmentationMethod: 'gong' }, ['Inputs', 'Validation', 'Mesh', 'Results', 'LOVAMAP AnalysisBeta']],
+	])('%s', async (_, change, expected) => {
+		URL.createObjectURL = jest.fn(() => 'blob:x');
+		URL.revokeObjectURL = jest.fn();
+		const info = { voxel_size: {}, dimensions: { x: 1, y: 1, z: 1 }, slices: [{ name: 'a.png', z_index: 1 }], segmented_slices: [{ name: 'b.png', z_index: 1 }] };
+		store.jobStore.getPreviewList.mockResolvedValueOnce({ files: ['info.json'] });
+		store.jobStore.getPreviewFile.mockResolvedValueOnce({ text: async () => JSON.stringify(info) });
+		await show(change);
+		const shown = labels();
+		expect(shown.slice(shown.indexOf('Inputs'))).toEqual(expected);
+	});
+
+	test('a mesh job still has its results first', async () => {
+		await show({ jobType: 'MeshProcessing', segmentationMethod: null });
+		const shown = labels();
+		expect(shown.indexOf('Results')).toBeGreaterThan(-1);
+		expect(shown.indexOf('Mesh')).toBeGreaterThan(shown.indexOf('Results'));
+	});
+});

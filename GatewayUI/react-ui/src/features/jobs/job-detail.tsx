@@ -4,7 +4,8 @@ import { JobDetailed, JobOutput, PreviewInfo } from "../../app/models/job";
 import {
   SEGMENTATION_METHODS, getDiameter, getResultFileName, isRunTimeout,
 } from "../../app/helpers/segmentationMethods";
-import { MONOLAYER_METHODS, MONOLAYER_TITLE } from "../../app/helpers/monolayer";
+import { JOB_TYPE_TITLES } from "./job-table";
+import { MONOLAYER_METHODS } from "../../app/helpers/monolayer";
 import toast from "react-hot-toast";
 import { useStore } from "../../app/stores/store";
 import { downloadScaffoldGroupAsExcel, triggerDownload } from "../../app/common/excel-generator/excel-generator";
@@ -16,6 +17,7 @@ import CitationText from "./citation-text";
 import TextTooltip from "../../app/common/tooltip/tooltip";
 import { BIOMATCHA_CITATION, LOVAMAP_CITATION } from "../../app/helpers/citations";
 import SegmentationComparisonView from "./segmentation-comparison-view";
+import { createPngUrl } from "./full-size-image";
 import History from "../../app/helpers/History";
 
 type Props = {
@@ -290,7 +292,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
               info = JSON.parse(await blob.text()) as PreviewInfo;
             } catch { /* ignore parse errors */ }
           } else {
-            newUrlMap[file] = URL.createObjectURL(blob);
+            newUrlMap[file] = createPngUrl(blob);
           }
         }
 
@@ -502,6 +504,49 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
     }
   };
 
+  // Not for LOVAMAP jobs, which have two meshes
+  const meshRow = showMeshSection && !isLovamap && (
+    <Row
+      label="Mesh"
+      value={
+        particleMeshState === 'checking' ? (
+          <span className="inline-flex items-center gap-2 text-sm text-gray-400">
+            <FaSpinner className="animate-spin" /> Checking...
+          </span>
+        ) : particleMeshState === 'generating' ? (
+          <span className="inline-flex items-center gap-2 text-sm text-gray-500">
+            <FaSpinner className="animate-spin" /> Generating mesh...
+          </span>
+        ) : particleMeshState === 'ready' ? (
+          <div>
+            <div className="flex gap-2 mb-2">
+              <button className="button-outline text-sm px-3 py-1 flex items-center gap-1" onClick={downloadMesh}>
+                <FaDownload className="w-3 h-3" /> Download
+              </button>
+              <button className="button-primary text-sm px-3 py-1 flex items-center gap-1" onClick={fetchMesh} disabled={meshLoading}>
+                {meshLoading && <FaSpinner className="animate-spin" />}
+                {showMesh ? 'Hide' : 'Preview'}
+              </button>
+              <button className="button-outline text-sm px-3 py-1 flex items-center gap-1" onClick={() => History.push(`/jobs/${job.id}/visualize?type=${job.jobType}`)}>
+                <FaExpand className="w-3 h-3" />
+              </button>
+            </div>
+            {meshError && <p className="text-sm text-red-500">{meshError}</p>}
+            {showMesh && meshBlobUrl && (
+              <div className="mt-2"><JobMeshViewer blobUrl={meshBlobUrl} /></div>
+            )}
+          </div>
+        ) : particleMeshState === 'failed' || particleMeshState === 'stopped' ? (
+          <span className="text-sm text-red-500">Mesh generation {particleMeshState}</span>
+        ) : particleMeshState === 'unavailable' ? (
+          <span className="text-sm text-gray-400">Processing server unavailable</span>
+        ) : (
+          <span className="text-sm text-gray-400">Not available</span>
+        )
+      }
+    />
+  );
+
   return (
     <div className="w-full">
       <h1 className="text-3xl text-gray-700 font-bold mb-8 flex items-center gap-3">
@@ -614,7 +659,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
         </div>
 
         <div className="px-5 py-4">
-          <Row label="Type" value={isMonolayer ? MONOLAYER_TITLE : job.jobType ?? undefined} />
+          <Row label="Type" value={job.jobType ? JOB_TYPE_TITLES[job.jobType] ?? job.jobType : undefined} />
           {job.segmentationMethod && (
             <Row
               label="Method"
@@ -805,6 +850,45 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
           {job.sourceJobId && (
             <Row label="Derived From" value={job.sourceJobId} />
           )}
+          {/* Input slices preview — always show when we have input slices */}
+          {isSegmentation && previewInfo && previewInfo.slices.length > 0 && (
+            <Row
+              label={previewInfo.segmented_slices?.length ? "Validation" : "Input Preview"}
+              value={
+                <div>
+                  <SegmentationComparisonView
+                    previewUrlMap={previewUrlMap}
+                    previewInfo={previewInfo}
+                  />
+                  <button
+                    className="button-outline text-sm px-3 py-1 flex items-center gap-1 mt-3"
+                    disabled={inputDownloading}
+                    onClick={async () => {
+                      setInputDownloading(true);
+                      try {
+                        const blob = await jobStore.getInputFile(job.id);
+                        if (!blob) return;
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = job.fileName || `job_${job.id}_input.tif`;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        URL.revokeObjectURL(url);
+                      } finally {
+                        setInputDownloading(false);
+                      }
+                    }}
+                  >
+                    {inputDownloading ? <FaSpinner className="animate-spin w-3 h-3" /> : <FaDownload className="w-3 h-3" />}
+                    {inputDownloading ? 'Downloading...' : 'Download Input File'}
+                  </button>
+                </div>
+              }
+            />
+          )}
+
           {isBiomatcha && job.status === 'Completed' && (
             <Row
               label="Quality"
@@ -833,6 +917,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
               }
             />
           )}
+          {isSegmentation && meshRow}
           {isMonolayer && job.status === 'Completed' && <MonolayerResults job={job} saveBlob={saveBlob} />}
           {!isMonolayer && <Row
             label="Results"
@@ -964,86 +1049,7 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
             </>
           )}
 
-          {showMeshSection && !isLovamap && (
-            <Row
-              label="Mesh"
-              value={
-                particleMeshState === 'checking' ? (
-                  <span className="inline-flex items-center gap-2 text-sm text-gray-400">
-                    <FaSpinner className="animate-spin" /> Checking...
-                  </span>
-                ) : particleMeshState === 'generating' ? (
-                  <span className="inline-flex items-center gap-2 text-sm text-gray-500">
-                    <FaSpinner className="animate-spin" /> Generating mesh...
-                  </span>
-                ) : particleMeshState === 'ready' ? (
-                  <div>
-                    <div className="flex gap-2 mb-2">
-                      <button className="button-outline text-sm px-3 py-1 flex items-center gap-1" onClick={downloadMesh}>
-                        <FaDownload className="w-3 h-3" /> Download
-                      </button>
-                      <button className="button-primary text-sm px-3 py-1 flex items-center gap-1" onClick={fetchMesh} disabled={meshLoading}>
-                        {meshLoading && <FaSpinner className="animate-spin" />}
-                        {showMesh ? 'Hide' : 'Preview'}
-                      </button>
-                      <button className="button-outline text-sm px-3 py-1 flex items-center gap-1" onClick={() => History.push(`/jobs/${job.id}/visualize?type=${job.jobType}`)}>
-                        <FaExpand className="w-3 h-3" />
-                      </button>
-                    </div>
-                    {meshError && <p className="text-sm text-red-500">{meshError}</p>}
-                    {showMesh && meshBlobUrl && (
-                      <div className="mt-2"><JobMeshViewer blobUrl={meshBlobUrl} /></div>
-                    )}
-                  </div>
-                ) : particleMeshState === 'failed' || particleMeshState === 'stopped' ? (
-                  <span className="text-sm text-red-500">Mesh generation {particleMeshState}</span>
-                ) : particleMeshState === 'unavailable' ? (
-                  <span className="text-sm text-gray-400">Processing server unavailable</span>
-                ) : (
-                  <span className="text-sm text-gray-400">Not available</span>
-                )
-              }
-            />
-          )}
-
-          {/* Input slices preview — always show when we have input slices */}
-          {isSegmentation && previewInfo && previewInfo.slices.length > 0 && (
-            <Row
-              label={previewInfo.segmented_slices?.length ? "Validation" : "Input Preview"}
-              value={
-                <div>
-                  <SegmentationComparisonView
-                    previewUrlMap={previewUrlMap}
-                    previewInfo={previewInfo}
-                  />
-                  <button
-                    className="button-outline text-sm px-3 py-1 flex items-center gap-1 mt-3"
-                    disabled={inputDownloading}
-                    onClick={async () => {
-                      setInputDownloading(true);
-                      try {
-                        const blob = await jobStore.getInputFile(job.id);
-                        if (!blob) return;
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = job.fileName || `job_${job.id}_input.tif`;
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        URL.revokeObjectURL(url);
-                      } finally {
-                        setInputDownloading(false);
-                      }
-                    }}
-                  >
-                    {inputDownloading ? <FaSpinner className="animate-spin w-3 h-3" /> : <FaDownload className="w-3 h-3" />}
-                    {inputDownloading ? 'Downloading...' : 'Download Input File'}
-                  </button>
-                </div>
-              }
-            />
-          )}
+          {!isSegmentation && meshRow}
 
           {canDownload && isSegmentation && foundNothing && (
             <Row

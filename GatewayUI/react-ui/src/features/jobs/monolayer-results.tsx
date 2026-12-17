@@ -6,6 +6,7 @@ import { JobDetailed } from '../../app/models/job';
 import { MonolayerResults as Results, withFileName } from '../../app/helpers/monolayer';
 import { getMonolayerCitation } from '../../app/helpers/citations';
 import CitationText from './citation-text';
+import FullSizeImage, { createPngUrl } from './full-size-image';
 import { getResultFileName } from '../../app/helpers/segmentationMethods';
 
 const INPUT = 'input.png';
@@ -59,7 +60,7 @@ const MonolayerResults: React.FC<Props> = ({ job, saveBlob }) => {
 			const loaded: Record<string, string> = {};
 			blobs.forEach((blob, i) => {
 				if (!blob) return;
-				urls.push(loaded[wanted[i]] = URL.createObjectURL(blob));
+				urls.push(loaded[wanted[i]] = createPngUrl(blob));
 			});
 			setImages(loaded);
 			setIsLoadingImages(false);
@@ -143,8 +144,8 @@ const MonolayerResults: React.FC<Props> = ({ job, saveBlob }) => {
 				{isLoadingImages && <FaSpinner className="animate-spin text-gray-400" aria-label="Loading" />}
 				{!isLoadingImages && !images[INPUT] && !found && <p className="text-gray-500">The images could not be loaded.</p>}
 				<div className="grid gap-4 md:grid-cols-2">
-					{images[INPUT] && <img src={images[INPUT]} alt="Your input" className="w-full rounded border border-gray-200" />}
-					{found && <img src={found} alt="Particles found" className="w-full rounded border border-gray-200" />}
+					{images[INPUT] && <FullSizeImage src={images[INPUT]} alt="Your input" />}
+					{found && <FullSizeImage src={found} alt="Particles found" />}
 				</div>
 				{images[OUTLINES] && (
 					<p className="mt-2 text-xs text-gray-700">
@@ -161,7 +162,7 @@ const MonolayerResults: React.FC<Props> = ({ job, saveBlob }) => {
 			{/* The image always says µm, which is wrong if the pixel size is unknown */}
 			{results && !isPixelSizeUnknown && images[HISTOGRAM] && (
 				<Section label="Distribution">
-					<img src={images[HISTOGRAM]} alt="Histogram of the particle diameters" className="w-full max-w-2xl rounded border border-gray-200" />
+					<div className="max-w-2xl"><FullSizeImage src={images[HISTOGRAM]} alt="Histogram of the particle diameters" /></div>
 				</Section>
 			)}
 

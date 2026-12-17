@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import FullSizeImage from './full-size-image';
 import { PreviewInfo } from '../../app/models/job';
 
 interface SegmentationComparisonViewProps {
@@ -55,19 +56,13 @@ const SegmentationComparisonView: React.FC<SegmentationComparisonViewProps> = ({
           <span className="text-xs text-gray-500 mb-1">
             Raw Input — Z = {inputSlice?.z_index ?? '?'}
           </span>
-          <div className="border border-gray-200 rounded-lg bg-black overflow-hidden">
-            {inputUrl ? (
-              <img
-                src={inputUrl}
-                alt={`Input slice at Z=${inputSlice?.z_index}`}
-                className="w-full h-auto block"
-              />
-            ) : (
-              <div className="flex items-center justify-center p-8">
-                <span className="text-sm text-gray-400">Not available</span>
-              </div>
-            )}
-          </div>
+          {inputUrl ? (
+            <FullSizeImage src={inputUrl} alt={`Input slice at Z=${inputSlice?.z_index}`} />
+          ) : (
+            <div className="flex items-center justify-center rounded border border-gray-200 bg-black p-8">
+              <span className="text-sm text-gray-400">Not available</span>
+            </div>
+          )}
         </div>
 
         {/* Segmented slice — only when available */}
@@ -76,19 +71,13 @@ const SegmentationComparisonView: React.FC<SegmentationComparisonViewProps> = ({
             <span className="text-xs text-gray-500 mb-1">
               Segmentation Result — Z = {segSlice?.z_index ?? '?'}
             </span>
-            <div className="border border-gray-200 rounded-lg bg-black overflow-hidden">
-              {segUrl ? (
-                <img
-                  src={segUrl}
-                  alt={`Segmented slice at Z=${segSlice?.z_index}`}
-                  className="w-full h-auto block"
-                />
-              ) : (
-                <div className="flex items-center justify-center p-8">
-                  <span className="text-sm text-gray-400">Not available</span>
-                </div>
-              )}
-            </div>
+            {segUrl ? (
+              <FullSizeImage src={segUrl} alt={`Segmented slice at Z=${segSlice?.z_index}`} />
+            ) : (
+              <div className="flex items-center justify-center rounded border border-gray-200 bg-black p-8">
+                <span className="text-sm text-gray-400">Not available</span>
+              </div>
+            )}
           </div>
         )}
       </div>
