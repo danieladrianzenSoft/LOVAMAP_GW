@@ -13,8 +13,8 @@ const Chip: React.FC<{ label: string; selected: boolean; onClick: () => void }> 
 );
 
 /**
- * Every release note the user may see, newest first, with a filter by component. A plain white page like
- * the tutorials (see routeTheme). Nothing is marked seen here.
+ * Every release note the user may see, newest first, with a filter by component. Laid out like the
+ * popup that shows new notes once. A plain page: nothing is marked seen.
  */
 const WhatsNew: React.FC = () => {
 	const [notes, setNotes] = useState<ReleaseNote[] | null>(null);
@@ -34,20 +34,21 @@ const WhatsNew: React.FC = () => {
 	}, [notes, selected]);
 
 	return (
-		<div className="container mx-auto py-8 px-6">
-			<h1 className="text-3xl text-gray-700 font-bold">What's new</h1>
-			<p className="mt-2 text-gray-500">Changes to LOVAMAP and its analysis tools, newest first.</p>
+		<div className="container mx-auto max-w-3xl py-8 px-2 sm:px-6">
+			<div className="rounded-lg bg-white shadow-md ring-1 ring-black/5">
+				<div className="border-b border-gray-200 px-6 py-4">
+					<h1 className="text-xl font-bold text-gray-800">What's new</h1>
+					<p className="mt-0.5 text-sm text-gray-500">Changes to LOVAMAP and its analysis tools, newest first.</p>
 
-			{/* Short lines of prose: kept to a readable width on wide screens */}
-			<div className="max-w-3xl">
-				<div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by component">
-					<Chip label="All" selected={filter === null} onClick={() => setFilter(null)} />
-					{RELEASE_NOTE_FILTERS.map((f) => (
-						<Chip key={f.label} label={f.label} selected={filter === f.label} onClick={() => setFilter(f.label)} />
-					))}
+					<div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter by component">
+						<Chip label="All" selected={filter === null} onClick={() => setFilter(null)} />
+						{RELEASE_NOTE_FILTERS.map((f) => (
+							<Chip key={f.label} label={f.label} selected={filter === f.label} onClick={() => setFilter(f.label)} />
+						))}
+					</div>
 				</div>
 
-				<div className="mt-4 divide-y divide-gray-100">
+				<div className="px-6 divide-y divide-gray-100">
 					{failed && <p className="py-6 text-gray-500">The release notes could not be loaded. Please try again later.</p>}
 					{!failed && notes === null && <p className="py-6 text-gray-400">Loading...</p>}
 					{!failed && notes !== null && shown.length === 0 && (

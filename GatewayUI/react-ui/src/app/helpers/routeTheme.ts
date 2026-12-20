@@ -5,7 +5,7 @@
  * - Exact + prefix match: the route itself AND any sub-paths get white bg.
  * - Sub-path only: only child routes get white bg (index stays warm).
  */
-const WHITE_BG_ROUTES = ['/visualize', '/test-visualization', '/whats-new'];
+const WHITE_BG_ROUTES = ['/visualize', '/test-visualization'];
 const WHITE_BG_SUBPATHS_ONLY = ['/tutorials', '/documentation'];
 
 export const isWhiteBackgroundRoute = (pathname: string): boolean => {
