@@ -9,7 +9,8 @@ jest.mock('../../app/api/agent', () => ({ __esModule: true, default: {} }));
 jest.mock('./job-mesh-viewer', () => () => null);
 jest.mock('./job-visualization', () => () => null);
 jest.mock('./segmentation-comparison-view', () => () => null);
-jest.mock('./particle-size-comparison', () => ({ __esModule: true, default: () => null, LinkedMonolayers: () => null }));
+jest.mock('./segmentation-particle-sizes', () => () => null);
+jest.mock('./particle-size-histogram', () => () => null);
 jest.mock('./scaffold-group-details-form', () => () => null);
 
 const store = {
@@ -135,8 +136,8 @@ describe('the order of the rows', () => {
 	const labels = () => Array.from(document.querySelectorAll('.grid-cols-12 > .col-span-4')).map((label) => label.textContent);
 
 	test.each([
-		['Cellpose AI', { coverage: 0.9 }, ['Inputs', 'Validation', 'Quality', 'Mesh', 'Results', 'All result files', 'LOVAMAP AnalysisBeta', 'Citation']],
-		['Watershed', { segmentationMethod: 'gong' }, ['Inputs', 'Validation', 'Mesh', 'Results', 'LOVAMAP AnalysisBeta']],
+		['Cellpose AI', { coverage: 0.9 }, ['Inputs', 'Validation', 'Quality', 'Particle sizes', 'Mesh', 'Results', 'All result files', 'LOVAMAP AnalysisBeta', 'Citation']],
+		['Watershed', { segmentationMethod: 'gong' }, ['Inputs', 'Validation', 'Particle sizes', 'Mesh', 'Results', 'LOVAMAP AnalysisBeta']],
 	])('%s', async (_, change, expected) => {
 		URL.createObjectURL = jest.fn(() => 'blob:x');
 		URL.revokeObjectURL = jest.fn();

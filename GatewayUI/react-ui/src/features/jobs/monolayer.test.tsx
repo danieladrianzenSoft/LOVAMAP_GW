@@ -17,7 +17,10 @@ jest.mock('../../app/api/agent', () => ({ __esModule: true, default: { Jobs: { g
 jest.mock('./job-mesh-viewer', () => () => null);
 jest.mock('./job-visualization', () => () => null);
 jest.mock('./segmentation-comparison-view', () => () => null);
-jest.mock('./particle-size-comparison', () => ({ __esModule: true, default: () => null, LinkedMonolayers: () => null }));
+jest.mock('./segmentation-particle-sizes', () => () => null);
+// Plotly does not run here: the histogram says what it would draw
+jest.mock('./particle-size-histogram', () => ({ series, unit }: { series: { values: number[] }[]; unit: string }) =>
+	`histogram of ${series[0].values.length} in ${unit}`);
 jest.mock('./scaffold-group-details-form', () => () => null);
 
 // As for ASA_029_23-02_series1.tif. Written like core does, with 131.0.
@@ -70,7 +73,7 @@ test('a completed job shows its measurements and images, but nothing 3D', async 
 		'D10 (10% are smaller)107.6 µm', 'D90 (90% are smaller)127.9 µm']) expect(page()).toContain(text);
 	expect(screen.getByAltText('Your input')).toBeInTheDocument();
 	expect(screen.getByAltText('Particles found')).toBeInTheDocument();
-	expect(screen.getByAltText(/Histogram/)).toBeInTheDocument();
+	expect(page()).toContain('histogram of 1 in µm');
 	expect(page()).not.toMatch(/void/i);
 	expect(page()).not.toContain('0.155');
 	expect(page()).not.toContain('Warnings');
@@ -84,12 +87,12 @@ test('warnings are shown on completed jobs', async () => {
 });
 
 test('no particles is a result, not an error', async () => {
-	await show(example({ particle_count: 0, edge_particles_excluded: 0, diameter_stats: {}, diameter_distribution: {} }),
+	await show(example({ particle_count: 0, edge_particles_excluded: 0, diameters_um: [], diameter_stats: {}, diameter_distribution: {} }),
 		{ objectCount: 0, warnings: ['No particles found.'] }, previews.slice(0, 4));
 	expect(page()).toContain('No particles were found in this image.');
 	expect(page()).not.toContain('Mean diameter');
 	expect(page()).not.toContain('could not be loaded');
-	expect(screen.queryByAltText(/Histogram/)).not.toBeInTheDocument();
+	expect(page()).not.toContain('histogram of');
 });
 
 test('sizes are in pixels if the pixel size is unknown', async () => {
@@ -102,7 +105,7 @@ test('sizes are in pixels if the pixel size is unknown', async () => {
 	expect(screen.getByRole('link', { name: /with the pixel size/ })).toHaveAttribute('href', '/jobs/new/monolayer');
 	expect(page()).toContain('Mean diameter117.0 px');
 	expect(page()).not.toContain('117.0 µm');
-	expect(screen.queryByAltText(/Histogram/)).not.toBeInTheDocument(); // the image says µm
+	expect(page()).toContain('histogram of 1 in px'); // drawn from the data, so the unit is right
 });
 
 test('the download only differs in the file name', async () => {
@@ -237,7 +240,7 @@ test('the job list shows the method', () => {
 
 test.each([[true, 'outlines.png'], [false, 'segmented.png']])('with outlines: %s, the preview is %s', async (hasOutlines, expected) => {
 	const { jobStore } = await show(example(), {}, previews.filter((name) => hasOutlines || name !== 'outlines.png'));
-	expect(jobStore.getPreviewFile.mock.calls.map(([, name]) => name)).toEqual(['input.png', expected, 'diameter_distribution.png']);
+	expect(jobStore.getPreviewFile.mock.calls.map(([, name]) => name)).toEqual(['input.png', expected]); // the histogram is drawn from the data
 	expect(page()!.includes('Cyan: measured.')).toBe(hasOutlines);
 });
 
@@ -258,8 +261,8 @@ test('no citation for a method we do not know', () => {
 
 test('the images open in full size', async () => {
 	await show(example());
-	for (const name of ['Your input', 'Particles found', 'Histogram of the particle diameters']) {
+	for (const name of ['Your input', 'Particles found']) {
 		expect(screen.getByRole('link', { name })).toHaveAttribute('target', '_blank');
 	}
-	expect((URL.createObjectURL as jest.Mock).mock.calls.map(([blob]) => blob.type)).toEqual(Array(3).fill('image/png'));
+	expect((URL.createObjectURL as jest.Mock).mock.calls.map(([blob]) => blob.type)).toEqual(Array(2).fill('image/png'));
 });

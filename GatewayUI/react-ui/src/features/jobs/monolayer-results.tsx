@@ -7,13 +7,12 @@ import { MonolayerResults as Results, withFileName } from '../../app/helpers/mon
 import { getMonolayerCitation } from '../../app/helpers/citations';
 import CitationText from './citation-text';
 import FullSizeImage, { createPngUrl } from './full-size-image';
-import ParticleSizeComparison from './particle-size-comparison';
+import ParticleSizeHistogram from './particle-size-histogram';
 import { getResultFileName } from '../../app/helpers/segmentationMethods';
 
 const INPUT = 'input.png';
 const OUTLINES = 'outlines.png';
 const SEGMENTED = 'segmented.png'; // for jobs from before there were outlines
-const HISTOGRAM = 'diameter_distribution.png';
 
 interface Props {
 	job: JobDetailed; // completed
@@ -55,7 +54,7 @@ const MonolayerResults: React.FC<Props> = ({ job, saveBlob }) => {
 
 		const loadImages = async () => {
 			const files = (await jobStore.getPreviewList(job.id))?.files ?? [];
-			const wanted = [INPUT, files.includes(OUTLINES) ? OUTLINES : SEGMENTED, HISTOGRAM].filter((name) => files.includes(name));
+			const wanted = [INPUT, files.includes(OUTLINES) ? OUTLINES : SEGMENTED].filter((name) => files.includes(name));
 			const blobs = await Promise.all(wanted.map((name) => jobStore.getPreviewFile(job.id, name)));
 			if (isGone) return;
 			const loaded: Record<string, string> = {};
@@ -84,6 +83,9 @@ const MonolayerResults: React.FC<Props> = ({ job, saveBlob }) => {
 	const size = (value?: number) => (value == null ? '—' : `${value.toFixed(1)} ${unit}`);
 
 	const found = images[OUTLINES] ?? images[SEGMENTED];
+	// Numbers in results.json, but be careful: an unexpected value must not break the page
+	const diameters = Array.isArray(results?.diameters_um)
+		? results!.diameters_um.map(Number).filter((d) => Number.isFinite(d) && d > 0) : [];
 	const citation = getMonolayerCitation(results?.parameters_used);
 
 	const sizes: [string, string][] = results && count ? [
@@ -160,14 +162,11 @@ const MonolayerResults: React.FC<Props> = ({ job, saveBlob }) => {
 				)}
 			</Section>
 
-			<Section label="Compare with 3D">
-				<ParticleSizeComparison job={job} outlinesUrl={found} warnings={warnings} />
-			</Section>
-
-			{/* The image always says µm, which is wrong if the pixel size is unknown */}
-			{results && !isPixelSizeUnknown && images[HISTOGRAM] && (
+			{diameters.length > 0 && (
 				<Section label="Distribution">
-					<div className="max-w-2xl"><FullSizeImage src={images[HISTOGRAM]} alt="Histogram of the particle diameters" /></div>
+					<div className="max-w-2xl">
+						<ParticleSizeHistogram series={[{ name: 'Particles', values: diameters, color: '#6B7280', style: 'bars' }]} unit={isPixelSizeUnknown ? 'px' : 'µm'} />
+					</div>
 				</Section>
 			)}
 

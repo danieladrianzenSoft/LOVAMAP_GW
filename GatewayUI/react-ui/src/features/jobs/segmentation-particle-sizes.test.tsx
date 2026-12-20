@@ -1,0 +1,169 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import SegmentationParticleSizes from './segmentation-particle-sizes';
+import { useStore } from '../../app/stores/store';
+import { ParticleDiameters, SizeReference } from '../../app/models/particleSizes';
+
+const mockHistogram = jest.fn();
+jest.mock('./particle-size-histogram', () => (props: unknown) => { mockHistogram(props); return null; });
+jest.mock('../../app/stores/store', () => ({ useStore: jest.fn() }));
+jest.mock('react-hot-toast', () => ({ __esModule: true, default: { error: jest.fn() } }));
+
+const JOB_ID = '22222222-0000-0000-0000-000000000000';
+const MONOLAYER_ID = '11111111-0000-0000-0000-000000000000';
+
+const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
+
+const diameters = (whole: number[], edge: number[] = []): ParticleDiameters => ({
+	jobId: JOB_ID, source: 'gong', method: null, diameterDefinition: 'equivalentSphere', unit: 'um',
+	particleCount: whole.length + edge.length, touchingEdgeCount: edge.length, edgeExcludedCount: 0,
+	particles: [...whole.map((diameter) => ({ diameter, touchesEdge: false })), ...edge.map((diameter) => ({ diameter, touchesEdge: true }))],
+});
+
+const monolayerReference: SizeReference = {
+	source: 'monolayer', name: 'layer.tif', monolayerJobId: MONOLAYER_ID, method: 'cellpose', diameterDefinition: 'equivalentCircle',
+	diameters: range(100, 40), setAt: '2026-12-20T00:00:00Z',
+};
+
+const page = () => document.body.textContent ?? '';
+const lastHistogram = () => mockHistogram.mock.calls[mockHistogram.mock.calls.length - 1][0];
+
+const show = async (store: Record<string, jest.Mock>) => {
+	const jobStore = {
+		getParticleDiameters: jest.fn().mockResolvedValue(diameters(range(110, 30), range(60, 10))),
+		getSizeReference: jest.fn().mockResolvedValue(null),
+		getSizeReferenceOptions: jest.fn().mockResolvedValue([
+			{ id: MONOLAYER_ID, fileName: 'layer.tif', method: 'cellpose', objectCount: 337, submittedAt: '2026-12-01T00:00:00Z' },
+		]),
+		setSizeReference: jest.fn().mockResolvedValue(monolayerReference),
+		removeSizeReference: jest.fn().mockResolvedValue(undefined),
+		...store,
+	};
+	(useStore as jest.Mock).mockReturnValue({ jobStore });
+	await act(async () => {
+		render(<MemoryRouter><SegmentationParticleSizes jobId={JOB_ID} /></MemoryRouter>);
+	});
+	return jobStore;
+};
+
+beforeEach(() => mockHistogram.mockClear());
+
+test('the histogram is shown by default, without the particles at the image edge', async () => {
+	await show({});
+
+	const { series, asShares, unit } = lastHistogram();
+	expect(series).toHaveLength(1);
+	expect(series[0].values).toHaveLength(30);
+	expect([asShares, unit]).toEqual([false, 'µm']);
+	expect(page()).toContain('(10 of 40.');
+	expect(page()).toContain('Median: 124.5 µm (30 particles)');
+	expect(screen.getByRole('button', { name: /Add reference/ })).toBeInTheDocument();
+
+	fireEvent.click(screen.getByLabelText(/Include particles at the image edge/));
+	expect(lastHistogram().series[0].values).toHaveLength(40);
+});
+
+test('a monolayer job can be added as the reference', async () => {
+	const jobStore = await show({});
+
+	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
+	await act(async () => {});
+	expect(screen.getByRole('option').textContent).toContain('layer.tif');
+	await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Use as reference' })); });
+
+	expect(jobStore.setSizeReference).toHaveBeenCalledWith(JOB_ID, { monolayerJobId: MONOLAYER_ID });
+	const { series, asShares } = lastHistogram();
+	expect(series.map((s: { name: string }) => s.name)).toEqual(['This segmentation', 'Reference: layer.tif']);
+	expect(asShares).toBe(true);
+	expect(page()).toContain('Reference median: 119.5 µm (40 particles) · this segmentation +4%');
+	expect(screen.getByRole('link', { name: 'layer.tif' })).toHaveAttribute('href', `/jobs/${MONOLAYER_ID}`);
+	expect(page()).toContain('Small differences are normal');
+	expect(screen.queryByRole('group', { name: 'Add a reference' })).toBeNull();
+});
+
+test('a CSV can be uploaded as the reference', async () => {
+	const csvReference = { ...monolayerReference, source: 'csv', name: 'sizes.csv', monolayerJobId: null, method: null, diameterDefinition: null };
+	const jobStore = await show({ setSizeReference: jest.fn().mockResolvedValue(csvReference) });
+
+	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
+	fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }));
+	const file = new File(['diameter\n101.5\n99\n'], 'sizes.csv', { type: 'text/csv' });
+	Object.defineProperty(file, 'text', { value: async () => 'diameter\n101.5\n99\n' });
+	await act(async () => { fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } }); });
+	expect(page()).toContain('2 diameters read from sizes.csv.');
+	await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Use as reference' })); });
+
+	expect(jobStore.setSizeReference).toHaveBeenCalledWith(JOB_ID, { fileName: 'sizes.csv', diameters: [101.5, 99] });
+	expect(page()).toContain('sizes.csv(uploaded file)');
+});
+
+test('a CSV that cannot be read says why and cannot be used', async () => {
+	await show({});
+
+	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
+	fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }));
+	const file = new File([''], 'sizes.csv');
+	Object.defineProperty(file, 'text', { value: async () => '1,101.5\n2,99' });
+	await act(async () => { fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } }); });
+
+	expect(page()).toContain('several columns');
+	expect(screen.getByRole('button', { name: 'Use as reference' })).toBeDisabled();
+});
+
+test('a refused reference shows the server\'s reason', async () => {
+	await show({
+		setSizeReference: jest.fn().mockRejectedValue({ errorCode: 'pixel_units', message: 'The pixel size of this monolayer is unknown.' }),
+	});
+
+	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
+	await act(async () => {});
+	await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Use as reference' })); });
+
+	expect(page()).toContain('The pixel size of this monolayer is unknown.');
+	expect(screen.getByRole('group', { name: 'Add a reference' })).toBeInTheDocument();
+});
+
+test('a stored reference can be removed', async () => {
+	const jobStore = await show({ getSizeReference: jest.fn().mockResolvedValue(monolayerReference) });
+	expect(lastHistogram().series).toHaveLength(2);
+
+	await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove' })); });
+
+	expect(jobStore.removeSizeReference).toHaveBeenCalledWith(JOB_ID);
+	expect(lastHistogram().series).toHaveLength(1);
+	expect(screen.getByRole('button', { name: /Add reference/ })).toBeInTheDocument();
+});
+
+test('without monolayer jobs, it says how to get one', async () => {
+	await show({ getSizeReferenceOptions: jest.fn().mockResolvedValue([]) });
+
+	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
+	await act(async () => {});
+
+	expect(screen.getByRole('link', { name: 'Measure a monolayer' })).toHaveAttribute('href', '/jobs/new/monolayer');
+});
+
+test('sizes that cannot be loaded say why, and can be tried again', async () => {
+	const jobStore = await show({
+		getParticleDiameters: jest.fn().mockRejectedValue({ errorCode: 'no_lovamap_input', message: 'x' }),
+	});
+
+	expect(page()).toContain('run without the voxel export');
+	await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+	expect(jobStore.getParticleDiameters).toHaveBeenCalledTimes(2);
+});
+
+test('a reference that cannot be loaded does not hide the job\'s own sizes', async () => {
+	await show({ getSizeReference: jest.fn().mockRejectedValue({ message: 'unexpected' }) });
+
+	expect(lastHistogram().series).toHaveLength(1);
+});
+
+test('an error inside stays in this section', async () => {
+	jest.spyOn(console, 'error').mockImplementation(() => {});
+	await show({ getParticleDiameters: jest.fn().mockResolvedValue({ ...diameters([100]), particles: [null] }) });
+
+	expect(page()).toContain('The particle sizes could not be shown.');
+	(console.error as jest.Mock).mockRestore();
+});

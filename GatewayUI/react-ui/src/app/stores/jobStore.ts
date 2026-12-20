@@ -3,8 +3,8 @@ import * as signalR from "@microsoft/signalr";
 import agent from "../api/agent";
 import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, MonolayerJob, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
 import { store } from "./store";
-import { ParticleComparison, ParticleComparisonLink } from "../models/particleComparison";
-import { isValidJob, isValidLink, readComparison, readList } from "../helpers/particleComparison";
+import { ParticleDiameters, SizeReference, SizeReferenceOption, SizeReferenceToSet } from "../models/particleSizes";
+import { readDiameters, readOptions, readReference } from "../helpers/particleSizes";
 import environment from "../environments/environment";
 import { formatResetDate, isBiomatchaAvailable } from "../helpers/segmentationMethods";
 
@@ -350,39 +350,33 @@ export default class JobStore {
 		}
 	}
 
-	// Particle size comparison of a monolayer with 3D segmentations. The answers are checked, because an
-	// unexpected one (such as the page that an older gateway sends for an unknown route) must not crash the page.
+	// Particle sizes, and a segmentation's reference sizes. The answers are checked, because an unexpected one
+	// (such as the page that an older gateway sends for an unknown route) must not crash the page.
 
-	/** Throws { message } if it cannot be loaded. */
-	getParticleComparison = async (jobId: string): Promise<ParticleComparison> =>
-		readComparison((await agent.Jobs.getParticleComparison(jobId))?.data);
+	/** Throws { message, errorCode } if they cannot be loaded. */
+	getParticleDiameters = async (jobId: string): Promise<ParticleDiameters> =>
+		readDiameters(await agent.Jobs.getParticleDiameters(jobId));
 
-	/** [] if they cannot be loaded: they are only extra information. */
-	getComparisonLinks = async (jobId: string): Promise<ParticleComparisonLink[]> => {
+	/** Null if there is none. Throws if it cannot be loaded. */
+	getSizeReference = async (jobId: string): Promise<SizeReference | null> =>
+		readReference((await agent.Jobs.getSizeReference(jobId))?.data);
+
+	/** Throws { message } if it was refused, for example a monolayer in pixels. */
+	setSizeReference = async (jobId: string, reference: SizeReferenceToSet): Promise<SizeReference | null> =>
+		readReference((await agent.Jobs.setSizeReference(jobId, reference))?.data);
+
+	removeSizeReference = async (jobId: string): Promise<void> => {
+		await agent.Jobs.removeSizeReference(jobId);
+	}
+
+	/** [] if they cannot be loaded. */
+	getSizeReferenceOptions = async (jobId: string): Promise<SizeReferenceOption[]> => {
 		try {
-			return readList<ParticleComparisonLink>((await agent.Jobs.getComparisonLinks(jobId))?.data, isValidLink);
+			return readOptions((await agent.Jobs.getSizeReferenceOptions(jobId))?.data);
 		} catch (error) {
-			console.error('Error fetching comparison links:', error);
+			console.error('Error fetching monolayer jobs:', error);
 			return [];
 		}
-	}
-
-	/** [] if they cannot be loaded, so that the comparison can still be shown. */
-	getComparisonCandidates = async (jobId: string): Promise<JobDetailed[]> => {
-		try {
-			return readList<JobDetailed>((await agent.Jobs.getComparisonCandidates(jobId))?.data, isValidJob);
-		} catch (error) {
-			console.error('Error fetching comparison candidates:', error);
-			return [];
-		}
-	}
-
-	linkForComparison = async (monolayerJobId: string, segmentationJobId: string): Promise<void> => {
-		await agent.Jobs.linkForComparison(monolayerJobId, segmentationJobId);
-	}
-
-	unlinkFromComparison = async (monolayerJobId: string, segmentationJobId: string): Promise<void> => {
-		await agent.Jobs.unlinkFromComparison(monolayerJobId, segmentationJobId);
 	}
 
 	getPreviewFile = async (jobId: string, filename: string): Promise<Blob | null> => {

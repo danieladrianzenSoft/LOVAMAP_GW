@@ -1,0 +1,43 @@
+import { MonolayerMethod } from './job';
+
+/**
+ * equivalentSphere: a sphere with the same volume (3D). equivalentCircle: a circle with the same area
+ * (monolayer, cellpose). fittedCircle: the circle fitted to the particle (monolayer, circles).
+ */
+export type DiameterDefinition = 'equivalentSphere' | 'equivalentCircle' | 'fittedCircle';
+
+/** Core's answer to GET /jobs/{jobId}/particle-diameters, passed on by the gateway unchanged. */
+export interface ParticleDiameters {
+	jobId: string;
+	source: 'gong' | 'biomatcha' | 'monolayer';
+	method: MonolayerMethod | null; // null for 3D
+	diameterDefinition: DiameterDefinition;
+	unit: 'um' | 'px'; // px: the pixel size of a monolayer was unknown
+	particleCount: number;
+	touchingEdgeCount: number; // always 0 for a monolayer
+	edgeExcludedCount: number; // left out by the analysis, not in the list. Always 0 for 3D.
+	particles: { diameter: number; touchesEdge: boolean }[];
+}
+
+/** Particle sizes measured another way, drawn over a segmentation's own. A copy, stored on the job. */
+export interface SizeReference {
+	source: 'monolayer' | 'csv';
+	name: string; // the monolayer's file name, or the CSV's
+	monolayerJobId: string | null; // the job may have been deleted since
+	method: MonolayerMethod | null;
+	diameterDefinition: DiameterDefinition | null;
+	diameters: number[]; // µm
+	setAt: string;
+}
+
+/** A completed monolayer job that can be a segmentation's reference. */
+export interface SizeReferenceOption {
+	id: string;
+	fileName: string | null;
+	method: MonolayerMethod | null;
+	objectCount: number | null;
+	submittedAt: string;
+}
+
+/** Either a monolayer job, or diameters in µm read from a CSV. */
+export type SizeReferenceToSet = { monolayerJobId: string } | { fileName: string; diameters: number[] };

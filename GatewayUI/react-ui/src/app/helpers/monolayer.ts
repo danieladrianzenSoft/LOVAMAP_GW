@@ -38,6 +38,8 @@ export interface MonolayerResults {
 	pixel_size_source: string;
 	particle_count: number;
 	edge_particles_excluded: number;
+	/** Every measured particle. In pixels if pixel_size_source is "default". Missing in some old results. */
+	diameters_um?: number[];
 	/** Empty without particles, like diameter_distribution. */
 	diameter_stats: { mean?: number; std?: number; median?: number };
 	diameter_distribution: { d10_um?: number; d50_um?: number; d90_um?: number };
