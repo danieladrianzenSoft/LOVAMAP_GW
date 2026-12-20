@@ -63,10 +63,12 @@ const formatQuality = (value: number | null | undefined) =>
 
 const COVERAGE_HELP =
   'How much of what looks like particle in the image, based on brightness, was segmented. A low value means that particles were missed ' +
-  'or only partly outlined. For grayscale images, this is approximate, because it depends on an automatic brightness threshold.';
+  'or only partly outlined. Exact for binarized images (two brightness levels). For other images it is approximate, because what ' +
+  'counts as particle then comes from an automatic brightness threshold.';
 const PURITY_HELP =
   'How much of the segmented volume looks like particle in the image, based on brightness. A low value means that outlines spill into the gaps. ' +
-  'Not calculated for grayscale images.';
+  'Only calculated for binarized images (two brightness levels), where it is exact. For other images it would only measure how ' +
+  'closely the outlines follow a brightness threshold, so it is left out.';
 
 const CLUSTER_EXTERIOR_PORES_HELP =
   'Merges boundary pores connected through surface pathways into a single pore. ' +
@@ -976,7 +978,10 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
                     </div>
                     <div className="flex gap-2">
                       <span className="text-gray-500"><TextTooltip label="Purity" tooltipText={PURITY_HELP} /></span>
-                      {formatQuality(job.purity)}
+                      {/* Both methods leave purity out for images that are not binarized, and only then with a coverage */}
+                      {job.purity == null && job.coverage != null
+                        ? <span className="text-gray-400">not calculated: the image is not binarized</span>
+                        : formatQuality(job.purity)}
                     </div>
                   </div>
                   <p className="text-xs text-gray-500">

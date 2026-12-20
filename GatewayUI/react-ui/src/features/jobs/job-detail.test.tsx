@@ -47,7 +47,7 @@ test('a completed BioMATCHA job', async () => {
 	expect(page()).toContain('gel.tif');
 	expect(page()).toContain('Few objects.');
 	expect(page()).toMatch(/Coverage.*missed.*75%/);
-	expect(page()).toMatch(/Purity.*Not calculated for grayscale images\.not available/);
+	expect(page()).toMatch(/Purity.*so it is left out\.not calculated: the image is not binarized/);
 	expect(page()).toContain('whether touching particles were separated correctly');
 	expect(page()).toContain('Diameter (µm): 80');
 	expect(page()).toContain('dx = 0.5, dy = 0.5, dz = 2');
@@ -211,4 +211,12 @@ test('a LOVAMAP job made from a segmentation links to it under its type', async 
 	fireEvent.click(screen.getByRole('button', { name: '3D particle segmentation job' }));
 	expect(push).toHaveBeenCalledWith('/jobs/aaaaaaaa-0000-0000-0000-000000000000');
 	push.mockRestore();
+});
+
+test.each([
+	[{ coverage: 0.9, purity: 0.95 }, /Purity.*left out\.95%/],
+	[{ coverage: null, purity: null }, /Purity.*left out\.not available/],
+])('purity is a percentage for binarized images, and otherwise says why it is missing (%o)', async (change, expected) => {
+	await show(change);
+	expect(page()).toMatch(expected);
 });
