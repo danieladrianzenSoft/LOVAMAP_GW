@@ -23,6 +23,10 @@ public class ParticleSizeTests : IDisposable
         _gateway.AddJobAsync(owner, j => (j.JobType, j.Status, j.IsSubmittedToCore, j.SegmentationMethod, j.InputFileName) =
             (JobType.ParticleSegmentation, status, true, method, "stack.tif"));
 
+    private Task<Job> LovamapAsync(TestUser owner, string? sourceJobId = null) =>
+        _gateway.AddJobAsync(owner, j => (j.JobType, j.Status, j.IsSubmittedToCore, j.SourceJobId) =
+            (JobType.Lovamap, JobStatus.Completed, true, sourceJobId));
+
     /// <summary>Core's answer, in the form of core's documentation.</summary>
     private void Diameters(Job job, string source, string unit = "um", params (double Diameter, bool TouchesEdge)[] particles)
     {
@@ -74,11 +78,31 @@ public class ParticleSizeTests : IDisposable
     {
         var user = await _gateway.UserAsync();
         var running = await SegmentationAsync(user, JobStatus.Running);
-        var lovamap = await _gateway.AddJobAsync(user, j => (j.JobType, j.Status) = (JobType.Lovamap, JobStatus.Completed));
+        var mesh = await _gateway.AddJobAsync(user, j => (j.JobType, j.Status) = (JobType.MeshProcessing, JobStatus.Completed));
 
         Assert.Equal("job_not_completed", await ErrorCodeOfAsync(user.Http.GetAsync($"api/jobs/{running.Id}/particle-diameters"), HttpStatusCode.BadRequest));
-        Assert.Equal("unsupported_job_type", await ErrorCodeOfAsync(user.Http.GetAsync($"api/jobs/{lovamap.Id}/particle-diameters"), HttpStatusCode.BadRequest));
+        Assert.Equal("unsupported_job_type", await ErrorCodeOfAsync(user.Http.GetAsync($"api/jobs/{mesh.Id}/particle-diameters"), HttpStatusCode.BadRequest));
+        Assert.False(Core.Gets.ContainsKey($"{mesh.Id}/particle-diameters"));
         Assert.False(Core.Gets.ContainsKey($"{running.Id}/particle-diameters"));
+    }
+
+    [Fact]
+    public async Task A_lovamap_job_s_answer_is_passed_on_with_core_s_edge_fields()
+    {
+        var user = await _gateway.UserAsync();
+        var job = await LovamapAsync(user);
+        Core.Files[$"{job.Id}/particle-diameters"] = (JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            jobId = $"{job.Id}", source = "lovamap", method = (string?)null, diameterDefinition = "equivalentSphere", unit = "um",
+            particleCount = 1, touchingEdgeCount = (int?)null, edgeExcludedCount = 0, edgeKnown = false, edgeUnknownReason = "sphere_input",
+            particles = new[] { new { diameter = 1.86, touchesEdge = (bool?)null } },
+        }), "application/json");
+
+        var answer = await ReadAsync(await user.Http.GetAsync($"api/jobs/{job.Id}/particle-diameters"), HttpStatusCode.OK);
+
+        Assert.Equal(("lovamap", false, "sphere_input"), (answer.GetProperty("source").GetString(), answer.GetProperty("edgeKnown").GetBoolean(),
+            answer.GetProperty("edgeUnknownReason").GetString()));
+        Assert.Equal(JsonValueKind.Null, answer.GetProperty("particles")[0].GetProperty("touchesEdge").ValueKind);
     }
 
     [Fact]
@@ -178,6 +202,36 @@ public class ParticleSizeTests : IDisposable
 
         Assert.Equal("not_a_segmentation", await ErrorCodeOfAsync(SetAsync(user, monolayer, new { diameters = new[] { 100.0 } }), HttpStatusCode.BadRequest));
         Assert.Null((await _gateway.FindJobAsync(segmentation.Id)).SizeReference);
+    }
+
+    [Fact]
+    public async Task A_lovamap_job_can_have_a_reference()
+    {
+        var user = await _gateway.UserAsync();
+        var lovamap = await LovamapAsync(user);
+
+        var set = (await ReadAsync(await SetAsync(user, lovamap, new { fileName = "sizes.csv", diameters = new[] { 95.5, 101 } }), HttpStatusCode.OK))
+            .GetProperty("data");
+
+        Assert.Equal("csv", set.GetProperty("source").GetString());
+        Assert.NotNull((await _gateway.FindJobAsync(lovamap.Id)).SizeReference);
+    }
+
+    [Fact]
+    public async Task A_lovamap_job_made_from_a_segmentation_starts_with_a_copy_of_its_reference()
+    {
+        var user = await _gateway.UserAsync();
+        var segmentation = await _gateway.AddJobAsync(user, j => (j.JobType, j.Status, j.IsSubmittedToCore, j.SegmentationMethod, j.ObjectCount) =
+            (JobType.ParticleSegmentation, JobStatus.Completed, true, "gong", 12));
+        await ReadAsync(await SetAsync(user, segmentation, new { fileName = "sizes.csv", diameters = new[] { 95.5, 101 } }), HttpStatusCode.OK);
+
+        var response = await user.Http.PostAsJsonAsync("api/jobs/submit-lovamap-from-source", new { sourceJobId = segmentation.Id });
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var lovamap = await _gateway.FindJobAsync(Guid.Parse(Core.Submissions.Last().JobId));
+
+        Assert.Equal((await _gateway.FindJobAsync(segmentation.Id)).SizeReference!.RootElement.ToString(), lovamap.SizeReference!.RootElement.ToString());
+        await ReadAsync(await user.Http.DeleteAsync($"api/jobs/{lovamap.Id}/size-reference"), HttpStatusCode.NoContent);
+        Assert.NotNull((await _gateway.FindJobAsync(segmentation.Id)).SizeReference); // each its own copy
     }
 
     [Fact]

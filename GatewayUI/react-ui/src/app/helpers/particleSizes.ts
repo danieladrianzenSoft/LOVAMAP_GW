@@ -13,11 +13,25 @@ export const DIAMETER_DEFINITIONS: Record<DiameterDefinition, string> = {
 export const describeSizesError = (code: string | null | undefined, message: string | null | undefined): string => {
 	switch (code) {
 		case 'job_not_completed': return 'The particle sizes are available once the job has completed.';
+		case 'no_particle_data': return 'There are no particle sizes for this job: its results are from an older LOVAMAP version.';
+		case 'unsupported_job_type': return 'This kind of job has no particle sizes.';
 		case 'no_lovamap_input': return 'This job was run without the voxel export, so its particle sizes cannot be measured.';
 		case 'result_not_found': return 'The results of this job are no longer on the server.';
 		case 'unreadable_result': return 'The results of this job could not be read.';
 		case 'core_unavailable': return 'The processing server could not be reached. Please try again later.';
 		default: return message || 'The particle sizes could not be loaded.';
+	}
+};
+
+/** Why the edge particles of a LOVAMAP job are not known, for the user. */
+export const describeEdgeUnknown = (reason: string | null | undefined): string => {
+	switch (reason) {
+		case 'sphere_input': return 'The input is a list of spheres, so there is no image edge: no particle is cut off.';
+		case 'input_not_found': return 'It is not known which particles touch the image edge: the input file is no longer on the server.';
+		case 'input_unreadable': return 'It is not known which particles touch the image edge: the input file could not be read.';
+		case 'particles_do_not_match':
+			return "It is not known which particles touch the image edge: the input's particles do not match LOVAMAP's, for example because the job ran on an older version.";
+		default: return 'It is not known which particles touch the image edge.';
 	}
 };
 
@@ -47,7 +61,30 @@ export const summarize = (values: number[]): SizeSummary | null => {
 
 /** The diameters to plot. Particles at the edge of a 3D image may be cut off, and then read too small. */
 export const selectDiameters = (diameters: ParticleDiameters, includeEdge: boolean): number[] =>
-	diameters.particles.filter((p) => includeEdge || !p.touchesEdge).map((p) => p.diameter);
+	diameters.particles.filter((p) => includeEdge || p.touchesEdge !== true).map((p) => p.diameter);
+
+/** LOVAMAP prints 6 significant digits, so the same particle can differ by 0.01 µm from its segmentation. */
+export const SAME_SIZE_TOLERANCE_UM = 0.011;
+
+export interface SourceMatch {
+	count: number;
+	sourceCount: number;
+	/** The largest difference between the sorted lists, in µm. Null if the counts differ. */
+	largestDifference: number | null;
+	matches: boolean;
+}
+
+/**
+ * Whether a LOVAMAP job measured the same particles as the segmentation it was made from. They should be
+ * the same: LOVAMAP neither crops, resizes nor drops particles. The order of the particles has no meaning, so
+ * the sorted sizes are compared.
+ */
+export const compareWithSource = (own: number[], source: number[]): SourceMatch => {
+	if (own.length !== source.length) return { count: own.length, sourceCount: source.length, largestDifference: null, matches: false };
+	const [a, b] = [[...own].sort((x, y) => x - y), [...source].sort((x, y) => x - y)];
+	const largestDifference = a.reduce((largest, value, i) => Math.max(largest, Math.abs(value - b[i])), 0);
+	return { count: own.length, sourceCount: source.length, largestDifference, matches: largestDifference <= SAME_SIZE_TOLERANCE_UM };
+};
 
 /** The smallest of 1, 2, 2.5 or 5 times a power of 10 that is at least the value, for bin widths that read well. */
 export const niceStep = (value: number): number => {
@@ -177,17 +214,23 @@ const isFiniteNumber = (value: unknown): value is number => typeof value === 'nu
  */
 export const readDiameters = (value: unknown): ParticleDiameters => {
 	if (!isObject(value) || !Array.isArray(value.particles)) throw { message: UNEXPECTED_ANSWER };
+	// Answers from before edgeKnown existed always knew
+	const edgeKnown = value.edgeKnown !== false;
 	const particles = value.particles
 		.filter((p: unknown) => isObject(p) && isFiniteNumber(p.diameter))
-		.map((p: Record<string, any>) => ({ diameter: p.diameter as number, touchesEdge: p.touchesEdge === true }));
+		.map((p: Record<string, any>) => ({ diameter: p.diameter as number, touchesEdge: edgeKnown ? p.touchesEdge === true : null }));
 	const count = (key: string, fallback: number) => (isFiniteNumber(value[key]) ? value[key] as number : fallback);
 	return {
 		...(value as ParticleDiameters),
 		unit: value.unit === 'px' ? 'px' : 'um',
 		particles,
 		particleCount: count('particleCount', particles.length),
-		touchingEdgeCount: count('touchingEdgeCount', particles.filter((p: { touchesEdge: boolean }) => p.touchesEdge).length),
+		touchingEdgeCount: edgeKnown
+			? count('touchingEdgeCount', particles.filter((p: { touchesEdge: boolean | null }) => p.touchesEdge).length)
+			: null,
 		edgeExcludedCount: count('edgeExcludedCount', 0),
+		edgeKnown,
+		edgeUnknownReason: edgeKnown ? null : typeof value.edgeUnknownReason === 'string' ? value.edgeUnknownReason : null,
 	};
 };
 

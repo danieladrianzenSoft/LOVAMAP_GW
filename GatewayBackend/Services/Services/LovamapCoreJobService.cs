@@ -1076,7 +1076,9 @@ namespace Services.Services
 				CreatorId = dto.CreatorId,
 				SubmittedAt = DateTime.UtcNow,
 				Status = JobStatus.Pending,
-				SourceJobId = dto.SourceJobId.ToString()
+				SourceJobId = dto.SourceJobId.ToString(),
+				// Same particles, so the same reference applies. A copy: each job's can then change on its own.
+				SizeReference = sourceJob.SizeReference == null ? null : JsonDocument.Parse(sourceJob.SizeReference.RootElement.GetRawText()),
 			};
 			_jobRepository.Add(job);
 			await _context.SaveChangesAsync();

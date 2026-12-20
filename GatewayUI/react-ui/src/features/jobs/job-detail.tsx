@@ -17,7 +17,7 @@ import CitationText from "./citation-text";
 import TextTooltip from "../../app/common/tooltip/tooltip";
 import { BIOMATCHA_CITATION, LOVAMAP_CITATION } from "../../app/helpers/citations";
 import SegmentationComparisonView from "./segmentation-comparison-view";
-import SegmentationParticleSizes from "./segmentation-particle-sizes";
+import JobParticleSizes from "./job-particle-sizes";
 import { createPngUrl } from "./full-size-image";
 import History from "../../app/helpers/History";
 
@@ -918,8 +918,11 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
               }
             />
           )}
-          {isSegmentation && job.status === 'Completed' && (
-            <Row label="Particle sizes" value={<SegmentationParticleSizes jobId={job.id} />} />
+          {(isSegmentation || isLovamap) && job.status === 'Completed' && (
+            <Row
+              label="Particle sizes"
+              value={<JobParticleSizes jobId={job.id} kind={isLovamap ? 'lovamap' : 'segmentation'} sourceJobId={job.sourceJobId} />}
+            />
           )}
           {isSegmentation && meshRow}
           {isMonolayer && job.status === 'Completed' && <MonolayerResults job={job} saveBlob={saveBlob} />}

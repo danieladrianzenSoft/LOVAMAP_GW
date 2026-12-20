@@ -1,7 +1,8 @@
 namespace Infrastructure.DTOs
 {
 	/// <summary>
-	/// Particle sizes measured another way, drawn over a segmentation's own on its job page. Stored on the job as a copy.
+	/// Particle sizes measured another way, drawn over a segmentation's or LOVAMAP job's own on its job page.
+	/// Stored on the job as a copy. A LOVAMAP job made from a segmentation starts with a copy of the segmentation's.
 	/// </summary>
 	public class SizeReferenceDto
 	{

@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import SegmentationParticleSizes from './segmentation-particle-sizes';
+import JobParticleSizes, { SizesJobKind } from './job-particle-sizes';
 import { useStore } from '../../app/stores/store';
 import { ParticleDiameters, SizeReference } from '../../app/models/particleSizes';
 
@@ -17,7 +17,7 @@ const range = (from: number, count: number) => Array.from({ length: count }, (_,
 
 const diameters = (whole: number[], edge: number[] = []): ParticleDiameters => ({
 	jobId: JOB_ID, source: 'gong', method: null, diameterDefinition: 'equivalentSphere', unit: 'um',
-	particleCount: whole.length + edge.length, touchingEdgeCount: edge.length, edgeExcludedCount: 0,
+	particleCount: whole.length + edge.length, touchingEdgeCount: edge.length, edgeExcludedCount: 0, edgeKnown: true, edgeUnknownReason: null,
 	particles: [...whole.map((diameter) => ({ diameter, touchesEdge: false })), ...edge.map((diameter) => ({ diameter, touchesEdge: true }))],
 });
 
@@ -29,7 +29,7 @@ const monolayerReference: SizeReference = {
 const page = () => document.body.textContent ?? '';
 const lastHistogram = () => mockHistogram.mock.calls[mockHistogram.mock.calls.length - 1][0];
 
-const show = async (store: Record<string, jest.Mock>) => {
+const show = async (store: Record<string, jest.Mock>, kind: SizesJobKind = 'segmentation', sourceJobId: string | null = null) => {
 	const jobStore = {
 		getParticleDiameters: jest.fn().mockResolvedValue(diameters(range(110, 30), range(60, 10))),
 		getSizeReference: jest.fn().mockResolvedValue(null),
@@ -42,7 +42,7 @@ const show = async (store: Record<string, jest.Mock>) => {
 	};
 	(useStore as jest.Mock).mockReturnValue({ jobStore });
 	await act(async () => {
-		render(<MemoryRouter><SegmentationParticleSizes jobId={JOB_ID} /></MemoryRouter>);
+		render(<MemoryRouter><JobParticleSizes jobId={JOB_ID} kind={kind} sourceJobId={sourceJobId} /></MemoryRouter>);
 	});
 	return jobStore;
 };
@@ -247,4 +247,64 @@ test('an example CSV can be downloaded', async () => {
 	expect(click).toHaveBeenCalledTimes(1);
 	expect(saved!.type).toBe('text/csv');
 	click.mockRestore();
+});
+
+// ---- LOVAMAP jobs ------------------------------------------------------------------------------------
+
+const SOURCE_ID = '33333333-0000-0000-0000-000000000000';
+
+const unknownEdges = (values: number[], reason: string): ParticleDiameters => ({
+	...diameters(values), source: 'lovamap', touchingEdgeCount: null, edgeKnown: false, edgeUnknownReason: reason,
+	particles: values.map((diameter) => ({ diameter, touchesEdge: null })),
+});
+
+test('a LOVAMAP job without edge information says why, and has no edge checkbox', async () => {
+	await show({ getParticleDiameters: jest.fn().mockResolvedValue(unknownEdges(range(110, 30), 'sphere_input')) }, 'lovamap');
+
+	expect(page()).toContain('a list of spheres, so there is no image edge');
+	expect(screen.queryByLabelText(/Exclude edge particles/)).toBeNull();
+	expect(lastHistogram().series.map((s: { name: string }) => s.name)).toEqual(['This LOVAMAP job']);
+	expect(screen.queryByLabelText(/Compare with the/)).toBeNull(); // no source segmentation
+});
+
+test('a LOVAMAP job made from a segmentation can draw it, and says that they match', async () => {
+	const own = { ...diameters(range(110, 30), range(60, 10)), source: 'lovamap' as const };
+	const getParticleDiameters = jest.fn((id: string) => Promise.resolve(id === SOURCE_ID ? diameters(range(110, 30), range(60, 10)) : own));
+	await show({ getParticleDiameters }, 'lovamap', SOURCE_ID);
+
+	expect(getParticleDiameters).toHaveBeenCalledTimes(1); // the source only once it is wanted
+	await act(async () => { fireEvent.click(screen.getByLabelText(/Compare with the/)); });
+
+	expect(getParticleDiameters).toHaveBeenCalledWith(SOURCE_ID);
+	expect(lastHistogram().series.map((s: { name: string }) => s.name)).toEqual(['This LOVAMAP job', 'Source segmentation']);
+	expect(page()).toContain('Same particles as the source segmentation: 40 in both');
+	expect(page()).toContain('Source segmentation median: 119.5 µm (40 particles)');
+
+	fireEvent.click(screen.getByLabelText(/Exclude edge particles/));
+	expect(lastHistogram().series.map((s: { values: number[] }) => s.values.length)).toEqual([30, 30]);
+
+	fireEvent.click(screen.getByLabelText(/Compare with the/));
+	expect(lastHistogram().series).toHaveLength(1);
+});
+
+test('a LOVAMAP job whose particles differ from its source segmentation says so', async () => {
+	const getParticleDiameters = jest.fn((id: string) =>
+		Promise.resolve(id === SOURCE_ID ? diameters(range(110, 31)) : { ...diameters(range(110, 30)), source: 'lovamap' as const }));
+	await show({ getParticleDiameters }, 'lovamap', SOURCE_ID);
+
+	await act(async () => { fireEvent.click(screen.getByLabelText(/Compare with the/)); });
+
+	expect(page()).toContain('Not the same particles as the source segmentation: 30 here, 31 there.');
+});
+
+test('a deleted source segmentation is said to be gone', async () => {
+	const getParticleDiameters = jest.fn((id: string) => id === SOURCE_ID
+		? Promise.reject({ statusCode: 404, message: 'Job not found' })
+		: Promise.resolve({ ...diameters(range(110, 30)), source: 'lovamap' as const }));
+	await show({ getParticleDiameters }, 'lovamap', SOURCE_ID);
+
+	await act(async () => { fireEvent.click(screen.getByLabelText(/Compare with the/)); });
+
+	expect(page()).toContain('The source segmentation is no longer available.');
+	expect(lastHistogram().series).toHaveLength(1);
 });

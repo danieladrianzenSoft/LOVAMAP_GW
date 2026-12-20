@@ -9,7 +9,7 @@ jest.mock('../../app/api/agent', () => ({ __esModule: true, default: {} }));
 jest.mock('./job-mesh-viewer', () => () => null);
 jest.mock('./job-visualization', () => () => null);
 jest.mock('./segmentation-comparison-view', () => () => null);
-jest.mock('./segmentation-particle-sizes', () => () => null);
+jest.mock('./job-particle-sizes', () => () => null);
 jest.mock('./particle-size-histogram', () => () => null);
 jest.mock('./scaffold-group-details-form', () => () => null);
 

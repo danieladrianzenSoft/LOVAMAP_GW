@@ -1,5 +1,5 @@
 import {
-	EXAMPLE_CSV, binCounts, binShares, formatMedianDifference, niceStep, parseDiametersCsv, quantile, readDiameters, readOptions, readReference,
+	EXAMPLE_CSV, binCounts, binShares, compareWithSource, formatMedianDifference, niceStep, parseDiametersCsv, quantile, readDiameters, readOptions, readReference,
 	selectDiameters, sharedBinEdges, summarize,
 } from './particleSizes';
 import { ParticleDiameters } from '../models/particleSizes';
@@ -109,5 +109,24 @@ describe('unexpected answers from the server', () => {
 		expect(readOptions(undefined)).toEqual([]);
 		expect(readOptions('<html>')).toEqual([]);
 		expect(readOptions([{ id: 'a' }, null, { name: 'b' }])).toEqual([{ id: 'a' }]);
+	});
+});
+
+describe('LOVAMAP answers', () => {
+	test('unknown edges become null, and answers from before edgeKnown know them', () => {
+		const unknown = readDiameters({ source: 'lovamap', edgeKnown: false, edgeUnknownReason: 'sphere_input', touchingEdgeCount: null,
+			particles: [{ diameter: 1.86, touchesEdge: null }] });
+		expect([unknown.edgeKnown, unknown.edgeUnknownReason, unknown.touchingEdgeCount, unknown.particles[0].touchesEdge])
+			.toEqual([false, 'sphere_input', null, null]);
+		expect(selectDiameters(unknown, false)).toEqual([1.86]);
+
+		const old = readDiameters({ source: 'gong', particles: [{ diameter: 2, touchesEdge: true }] });
+		expect([old.edgeKnown, old.edgeUnknownReason, old.touchingEdgeCount]).toEqual([true, null, 1]);
+	});
+
+	test('a LOVAMAP job matches its source if the sorted sizes agree to within rounding', () => {
+		expect(compareWithSource([3, 1, 2], [1, 2.01, 3]).matches).toBe(true);
+		expect(compareWithSource([1, 2, 3], [1, 2.5, 3])).toEqual({ count: 3, sourceCount: 3, largestDifference: 0.5, matches: false });
+		expect(compareWithSource([1, 2], [1, 2, 3])).toEqual({ count: 2, sourceCount: 3, largestDifference: null, matches: false });
 	});
 });

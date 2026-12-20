@@ -34,7 +34,7 @@ namespace Data.Models
 		// Segmentation jobs only. Null for jobs from before there was a choice, which are all Gong.
 		public string? SegmentationMethod { get; set; } // see SegmentationMethods
 		/// <summary>
-		/// Segmentation jobs only: particle sizes measured another way, which the job page draws over the job's own.
+		/// Segmentation and LOVAMAP jobs only: particle sizes measured another way, which the job page draws over the job's own.
 		/// A copy, so that it stays if its source changes. Set and read with SizeReference in ParticleSizeService.
 		/// </summary>
 		public JsonDocument? SizeReference { get; set; }

@@ -38,13 +38,20 @@ namespace Services.Services
 			_logger = logger;
 		}
 
+		/// <summary>The jobs core measures particles for. Mesh processing jobs have none.</summary>
+		public static bool HasParticleSizes(Job job) =>
+			job.JobType is JobType.ParticleSegmentation or JobType.Lovamap or JobType.MonolayerAnalysis;
+
+		/// <summary>The jobs whose own sizes can be compared with a reference: the 3D ones.</summary>
+		public static bool CanHaveReference(Job job) => job.JobType is JobType.ParticleSegmentation or JobType.Lovamap;
+
 		public static string CacheKey(Guid jobId) => $"particle-diameters:{jobId}";
 
 		public async Task<ParticleDiametersResult> GetParticleDiametersAsync(Job job, CancellationToken ct = default)
 		{
 			// Core would refuse these too, but this saves asking it, and the messages can be clearer
-			if (job.JobType is not (JobType.ParticleSegmentation or JobType.MonolayerAnalysis))
-				return new(400, null, "unsupported_job_type", "Particle sizes are only available for segmentation and monolayer jobs.");
+			if (!HasParticleSizes(job))
+				return new(400, null, "unsupported_job_type", "Particle sizes are only available for segmentation, LOVAMAP and monolayer jobs.");
 			if (job.Status != JobStatus.Completed)
 				return new(400, null, "job_not_completed", "The job has not completed, so there are no particle sizes yet.");
 
@@ -114,8 +121,9 @@ namespace Services.Services
 		public async Task<SizeReferenceResult> SetReferenceAsync(Job segmentation, SetSizeReferenceDto dto, string userId, bool isAdmin,
 			CancellationToken ct = default)
 		{
-			if (segmentation.JobType != JobType.ParticleSegmentation)
-				return new(400, null, "not_a_segmentation", "Only a 3D segmentation can have reference particle sizes.");
+			// The code predates LOVAMAP jobs having a reference, and is kept for the page
+			if (!CanHaveReference(segmentation))
+				return new(400, null, "not_a_segmentation", "Only a 3D segmentation or a LOVAMAP job can have reference particle sizes.");
 
 			var hasMonolayer = !string.IsNullOrWhiteSpace(dto.MonolayerJobId);
 			if (hasMonolayer == (dto.Diameters != null))

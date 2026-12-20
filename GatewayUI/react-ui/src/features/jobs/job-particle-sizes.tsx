@@ -5,8 +5,8 @@ import toast from 'react-hot-toast';
 import { useStore } from '../../app/stores/store';
 import { ParticleDiameters, SizeReference, SizeReferenceOption, SizeReferenceToSet } from '../../app/models/particleSizes';
 import {
-	CSV_HELP, DIAMETER_DEFINITIONS, EXAMPLE_CSV, EXAMPLE_CSV_NAME, MIN_RELIABLE_PARTICLES, describeSizesError, formatMedianDifference, parseDiametersCsv,
-	selectDiameters, summarize,
+	CSV_HELP, DIAMETER_DEFINITIONS, EXAMPLE_CSV, EXAMPLE_CSV_NAME, MIN_RELIABLE_PARTICLES, SourceMatch, compareWithSource, describeEdgeUnknown,
+	describeSizesError, formatMedianDifference, parseDiametersCsv, selectDiameters, summarize,
 } from '../../app/helpers/particleSizes';
 import { MONOLAYER_METHODS } from '../../app/helpers/monolayer';
 import ParticleSizeHistogram, { HistogramSeries } from './particle-size-histogram';
@@ -16,6 +16,12 @@ const CSV_FILES = { 'text/csv': ['.csv'], 'text/tab-separated-values': ['.tsv'],
 
 const JOB_COLOR = '#2563EB';
 const REFERENCE_COLOR = '#EA580C';
+const SOURCE_COLOR = '#059669';
+
+/** The 3D jobs with a Particle sizes row. A LOVAMAP job may have been made from a segmentation. */
+export type SizesJobKind = 'segmentation' | 'lovamap';
+
+const JOB_NAMES: Record<SizesJobKind, string> = { segmentation: 'This segmentation', lovamap: 'This LOVAMAP job' };
 
 const EDGE_HELP = 'Particles that touch the image border may be cut off, so they read too small.';
 
@@ -24,7 +30,7 @@ const EDGE_HELP = 'Particles that touch the image border may be cut off, so they
  * the 3D edge particles left out too, unless that leaves none.
  */
 const shouldExcludeEdge = (sizes: ParticleDiameters, reference: SizeReference | null) =>
-	reference?.source === 'monolayer' && sizes.particles.some((p) => !p.touchesEdge);
+	reference?.source === 'monolayer' && sizes.edgeKnown && sizes.particles.some((p) => p.touchesEdge === false);
 
 type ServerError = { message?: string; errorCode?: string } | null | undefined;
 
@@ -153,7 +159,7 @@ const ReferenceModal: React.FC<{
 
 				<p className="text-gray-600">
 					A reference is a set of particle sizes measured another way, ideally from the same batch of particles.
-					It is drawn over this segmentation's histogram, so you can see at a glance whether the sizes agree.
+					It is drawn over this job's histogram, so you can see at a glance whether the sizes agree.
 					If they differ a lot, check the segmentation, for example for merged or missed particles.
 				</p>
 
@@ -229,8 +235,31 @@ const ReferenceModal: React.FC<{
 	);
 };
 
-/** The particle sizes of a completed 3D segmentation, with an optional reference drawn over them. */
-const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
+/** Whether a LOVAMAP job has the same particles as its source segmentation. They should always be the same. */
+const SourceCheck: React.FC<{ match: SourceMatch }> = ({ match }) => (
+	match.matches ? (
+		<p className="text-xs text-green-700">
+			Same particles as the source segmentation: {match.count} in both, with the same sizes (to within 0.01 µm).
+		</p>
+	) : (
+		<p className="text-xs text-amber-700">
+			{match.largestDifference === null
+				? `Not the same particles as the source segmentation: ${match.count} here, ${match.sourceCount} there.`
+				: `The sizes differ from the source segmentation's by up to ${match.largestDifference.toFixed(2)} µm.`}{' '}
+			LOVAMAP analyzes the segmentation's particles as they are, so this should not happen. Please report it.
+		</p>
+	)
+);
+
+interface Props {
+	jobId: string;
+	kind: SizesJobKind;
+	/** LOVAMAP only: the segmentation it was made from, which can be drawn too */
+	sourceJobId?: string | null;
+}
+
+/** The particle sizes of a completed 3D job, with an optional reference drawn over them. */
+const JobParticleSizes: React.FC<Props> = ({ jobId, kind, sourceJobId }) => {
 	const { jobStore } = useStore();
 	const [diameters, setDiameters] = useState<ParticleDiameters | null>(null);
 	const [reference, setReference] = useState<SizeReference | null>(null);
@@ -240,6 +269,29 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 	const [excludeEdge, setExcludeEdge] = useState(false);
 	const [isPicking, setIsPicking] = useState(false);
 	const closePicker = useCallback(() => setIsPicking(false), []);
+	// The source segmentation, loaded the first time it is shown
+	const canShowSource = kind === 'lovamap' && !!sourceJobId;
+	const [showSource, setShowSource] = useState(false);
+	const [source, setSource] = useState<ParticleDiameters | null>(null);
+	const [sourceError, setSourceError] = useState<string | null>(null);
+	const [isLoadingSource, setIsLoadingSource] = useState(false);
+
+	const toggleSource = async (show: boolean) => {
+		setShowSource(show);
+		if (!show || source || isLoadingSource || !sourceJobId) return;
+		setIsLoadingSource(true);
+		setSourceError(null);
+		try {
+			setSource(await jobStore.getParticleDiameters(sourceJobId));
+		} catch (error) {
+			const { message, errorCode, statusCode } = (error as ServerError & { statusCode?: number }) ?? {};
+			setSourceError(statusCode === 404 && !errorCode
+				? 'The source segmentation is no longer available.'
+				: describeSizesError(errorCode, message));
+		} finally {
+			setIsLoadingSource(false);
+		}
+	};
 
 	const load = useCallback(async () => {
 		setLoadError(null);
@@ -297,12 +349,37 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 	const values = selectDiameters(diameters, !excludeEdge);
 	const own = summarize(values);
 	const theirs = reference ? summarize(reference.diameters) : null;
-	const series: HistogramSeries[] = [{ name: 'This segmentation', values, color: JOB_COLOR, style: 'bars' }];
+	const shownSource = showSource && source ? source : null;
+	// The same edge choice for both, so that they differ only if the particles do
+	const sourceValues = shownSource ? selectDiameters(shownSource, !excludeEdge) : [];
+	const sourceSummary = shownSource ? summarize(sourceValues) : null;
+	const sourceMatch = shownSource
+		? compareWithSource(diameters.particles.map((p) => p.diameter), shownSource.particles.map((p) => p.diameter))
+		: null;
+	const series: HistogramSeries[] = [{ name: JOB_NAMES[kind], values, color: JOB_COLOR, style: 'bars' }];
+	if (shownSource) series.push({ name: 'Source segmentation', values: sourceValues, color: SOURCE_COLOR, style: 'line' });
 	if (reference) series.push({ name: `Reference: ${reference.name}`, values: reference.diameters, color: REFERENCE_COLOR, style: 'line' });
 
 	return (
 		<div className="space-y-2">
-			{diameters.touchingEdgeCount > 0 && (
+			{!diameters.edgeKnown && <p className="text-xs text-gray-500">{describeEdgeUnknown(diameters.edgeUnknownReason)}</p>}
+
+			{canShowSource && (
+				<div>
+					<label className="flex items-center gap-2">
+						<input type="checkbox" checked={showSource} onChange={(e) => toggleSource(e.target.checked)} />
+						<span>
+							Compare with the{' '}
+							<Link to={`/jobs/${sourceJobId}`} className="underline">source segmentation</Link>
+						</span>
+						{isLoadingSource && <FaSpinner className="animate-spin text-gray-400" aria-label="Loading" />}
+					</label>
+					{showSource && sourceError && <p className="ml-6 text-xs text-gray-500">{sourceError}</p>}
+					{sourceMatch && <div className="ml-6"><SourceCheck match={sourceMatch} /></div>}
+				</div>
+			)}
+
+			{diameters.edgeKnown && (diameters.touchingEdgeCount ?? 0) > 0 && (
 				<div>
 					<label className="flex items-center gap-2">
 						<input type="checkbox" checked={excludeEdge} onChange={(e) => setExcludeEdge(e.target.checked)} />
@@ -324,11 +401,17 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 
 			<div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
 				{own && <div><span className="text-gray-500">Median:</span> {formatSize(own.median)} <span className="text-gray-500">({own.count} particles)</span></div>}
+				{sourceSummary && (
+					<div>
+						<span className="text-gray-500">Source segmentation median:</span> {formatSize(sourceSummary.median)}{' '}
+						<span className="text-gray-500">({sourceSummary.count} particles)</span>
+					</div>
+				)}
 				{reference && theirs && (
 					<div>
 						<span className="text-gray-500">Reference median:</span> {formatSize(theirs.median)}{' '}
 						<span className="text-gray-500">({theirs.count} particles)</span>
-						{own && <> · this segmentation {formatMedianDifference(own.median, theirs.median)}</>}
+						{own && <> · {JOB_NAMES[kind].toLowerCase()} {formatMedianDifference(own.median, theirs.median)}</>}
 					</div>
 				)}
 			</div>
@@ -388,8 +471,8 @@ class SizesBoundary extends React.Component<{ children: React.ReactNode }, { has
 	}
 }
 
-const SafeSegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => (
-	<SizesBoundary><SegmentationParticleSizes jobId={jobId} /></SizesBoundary>
+const SafeJobParticleSizes: React.FC<Props> = (props) => (
+	<SizesBoundary><JobParticleSizes {...props} /></SizesBoundary>
 );
 
-export default SafeSegmentationParticleSizes;
+export default SafeJobParticleSizes;
