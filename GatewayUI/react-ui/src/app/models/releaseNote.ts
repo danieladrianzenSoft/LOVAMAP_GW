@@ -1,3 +1,5 @@
+import { SEGMENTATION_METHODS } from '../helpers/segmentationMethods';
+
 /** A release note from LOVAMAP Core, as the gateway serves it to the current user's role. */
 export interface ReleaseNoteChange {
 	/** feature, improvement, fix, security, change, deprecation or breaking */
@@ -33,14 +35,28 @@ export interface ReleaseNoteSyncResult {
 	error: string | null;
 }
 
-/** Core's component keys, in the order of the filter on the "What's new" page. */
-export const RELEASE_NOTE_COMPONENTS: { key: string; label: string }[] = [
+const SEGMENTATION = 'Particle segmentation';
+
+/**
+ * Core's component keys and what users see. The two segmentation tools are one "Particle segmentation",
+ * told apart by the method's name on the segmentation form (never by the tool's own name).
+ */
+export const RELEASE_NOTE_COMPONENTS: { key: string; label: string; method?: string }[] = [
 	{ key: 'lovamap', label: 'LOVAMAP' },
-	{ key: 'particleSegmentation', label: 'Particle segmentation' },
-	{ key: 'biomatcha', label: 'BioMATCHA' },
+	{ key: 'particleSegmentation', label: `${SEGMENTATION} · ${SEGMENTATION_METHODS.gong.label}`, method: SEGMENTATION_METHODS.gong.label },
+	{ key: 'biomatcha', label: `${SEGMENTATION} · ${SEGMENTATION_METHODS.biomatcha.label}`, method: SEGMENTATION_METHODS.biomatcha.label },
 	{ key: 'monolayerAnalysis', label: 'Monolayer analysis' },
 	{ key: 'segmentationWorkflows', label: 'Mesh workflows' },
 	{ key: 'platform', label: 'Platform' },
+];
+
+/** The filters of the "What's new" page. "Particle segmentation" shows both methods and can be narrowed to one. */
+export const RELEASE_NOTE_FILTERS: { label: string; components: { key: string; method?: string }[] }[] = [
+	{ label: 'LOVAMAP', components: [{ key: 'lovamap' }] },
+	{ label: SEGMENTATION, components: RELEASE_NOTE_COMPONENTS.filter((c) => c.method) },
+	{ label: 'Monolayer analysis', components: [{ key: 'monolayerAnalysis' }] },
+	{ label: 'Mesh workflows', components: [{ key: 'segmentationWorkflows' }] },
+	{ label: 'Platform', components: [{ key: 'platform' }] },
 ];
 
 export const componentLabel = (key: string) =>

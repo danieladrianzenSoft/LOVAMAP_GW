@@ -1,6 +1,7 @@
 import React from 'react';
 import { useStore } from '../../app/stores/store';
 import UserDropdown from './user-dropdown';
+import NotificationsDropdown from './notifications-dropdown';
 import { observer } from 'mobx-react-lite';
 import history from "../../app/helpers/History";
 import { NavLink, useLocation, Link } from 'react-router-dom';
@@ -163,6 +164,7 @@ const UserCircle: React.FC = () => {
 
 	return (
 		<>
+			<NotificationsDropdown/>
 			<UserDropdown/>
 		</>
 	)

@@ -40,12 +40,12 @@ beforeEach(() => {
 });
 
 test('unseen notes are shown newest first, grouped by entry, with title, summary and changes', async () => {
-	unseen.mockResolvedValue({ data: [note('b', 'LOVAMAP v0.84.0', 'Pores at the edge are kept'), note('a', 'BioMATCHA 0.2.0', 'Faster uploads')] });
+	unseen.mockResolvedValue({ data: [note('b', 'LOVAMAP v0.84.0', 'Pores at the edge are kept'), note('a', 'Segmentation 0.2.0', 'Faster uploads')] });
 	await show({ id: 'u1' });
 
 	expect(screen.getByRole('dialog', { name: "What's new" })).toBeInTheDocument();
 	const entries = screen.getAllByRole('article');
-	expect(entries.map((e) => e.getAttribute('aria-label'))).toEqual(['LOVAMAP v0.84.0', 'BioMATCHA 0.2.0']);
+	expect(entries.map((e) => e.getAttribute('aria-label'))).toEqual(['LOVAMAP v0.84.0', 'Segmentation 0.2.0']);
 	expect(entries[0]).toHaveTextContent('Summary of LOVAMAP v0.84.0.');
 	expect(entries[0]).toHaveTextContent('Pores at the edge are kept');
 	expect(entries[0]).toHaveTextContent('Fix');

@@ -77,9 +77,14 @@ Entries are returned in the usual `ApiResponse` wrapper:
   them newest first, grouped by entry. Closing it in any way (Got it, ×, Escape, the backdrop, "All release notes")
   posts `seen`. After that, nothing about those entries is shown again as a notification: no badge, popup or toast.
   Logged-out visitors get no popup.
-- **"What's new" page** (`/whats-new`, Learn section of the sidebar): every visible entry, newest first, filtered by
-  component (LOVAMAP, Particle segmentation, BioMATCHA, Monolayer analysis, Mesh workflows, Platform), with a small
-  label for the kind of each change. A plain link: it marks nothing as seen and has no unread badge.
+- **"What's new" page** (`/whats-new`, Learn section of the sidebar): every visible entry, newest first, in a card laid
+  out like the popup. Filtered by component: LOVAMAP, Particle segmentation, Monolayer analysis, Mesh workflows,
+  Platform. "Particle segmentation" covers Core's `particleSegmentation` and `biomatcha` and can be narrowed to one
+  method; the method names come from `SEGMENTATION_METHODS` ("Watershed", "Cellpose AI"), as on the segmentation form.
+  The tools' own names (BioMATCHA, Gong) are never shown. Each change has a small label for its kind. A plain link: it
+  marks nothing as seen and has no unread badge.
+- **Notifications** (bell next to the user icon, logged-in users, `features/top-navigation/notifications-dropdown.tsx`):
+  the 5 latest visible entries and "See all in What's new". No unread badge: new entries are announced by the popup.
 - **Admin page** (`/admin/release-notes`, Admin section): every entry with a "Hidden" checkbox, flags for admin-only
   entries and entries Core no longer lists, and "Sync with Core now".
 
@@ -88,4 +93,4 @@ Entries are returned in the usual `ApiResponse` wrapper:
 - `Tests/ReleaseNoteTests.cs` (with the fake core's `/changelog`): upsert by id, corrected text, removed entries,
   Core failing, role and audience filtering, admin hide, admin-only endpoints, show-once and per-user seen.
 - `features/release-notes/*.test.tsx`: the dialog is shown once and dismissing marks seen; no popup when logged out or
-  with nothing new; the page's component filter.
+  with nothing new; the page's filters, and no tool names. `top-navigation/notifications-dropdown.test.tsx`: the bell.

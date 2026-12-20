@@ -10,6 +10,9 @@ export default class ReleaseNoteStore {
 	unseen: ReleaseNote[] = [];
 	/** The user the unseen notes were asked for, so they are asked for once per login. */
 	checkedForUserId: string | null = null;
+	/** Every note the user may see, newest first, for the notifications menu. Null until loaded. */
+	all: ReleaseNote[] | null = null;
+	private allForUserId: string | null = null;
 
 	constructor() {
 		makeAutoObservable(this);
@@ -28,6 +31,20 @@ export default class ReleaseNoteStore {
 		}
 	};
 
+	/** The notes for the notifications menu, asked for once per login. */
+	loadAll = async (userId: string) => {
+		if (this.allForUserId === userId) return;
+		this.allForUserId = userId;
+		try {
+			const response = await agent.ReleaseNotes.list();
+			runInAction(() => {
+				if (this.allForUserId === userId) this.all = response.data ?? [];
+			});
+		} catch {
+			runInAction(() => { if (this.allForUserId === userId) this.all = []; });
+		}
+	};
+
 	dismiss = async () => {
 		this.unseen = [];
 		try {
@@ -41,5 +58,7 @@ export default class ReleaseNoteStore {
 	reset = () => {
 		this.unseen = [];
 		this.checkedForUserId = null;
+		this.all = null;
+		this.allForUserId = null;
 	};
 }
