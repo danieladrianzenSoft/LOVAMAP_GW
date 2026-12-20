@@ -19,7 +19,7 @@ jest.mock('./job-visualization', () => () => null);
 jest.mock('./segmentation-comparison-view', () => () => null);
 jest.mock('./job-particle-sizes', () => () => null);
 // Plotly does not run here: the histogram says what it would draw
-jest.mock('./particle-size-histogram', () => ({ series, unit }: { series: { values: number[] }[]; unit: string }) =>
+jest.mock('../plotting/comparison-histogram', () => ({ series, unit }: { series: { values: number[] }[]; unit: string }) =>
 	`histogram of ${series[0].values.length} in ${unit}`);
 jest.mock('./scaffold-group-details-form', () => () => null);
 

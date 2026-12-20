@@ -6,11 +6,12 @@ import { useStore } from '../../app/stores/store';
 import { ParticleDiameters, SizeReference, SizeReferenceOption, SizeReferenceToSet } from '../../app/models/particleSizes';
 import {
 	CSV_HELP, DIAMETER_DEFINITIONS, EXAMPLE_CSV, EXAMPLE_CSV_NAME, MIN_RELIABLE_PARTICLES, SourceMatch, compareWithSource, describeEdgeUnknown,
-	describeSizesError, formatMedianDifference, parseDiametersCsv, selectDiameters, summarize,
+	describeSizesError, parseDiametersCsv, selectDiameters,
 } from '../../app/helpers/particleSizes';
 import { MONOLAYER_METHODS } from '../../app/helpers/monolayer';
 import { SIZE_COLORS } from '../../app/utils/plot-colors';
-import ParticleSizeHistogram, { HistogramSeries } from './particle-size-histogram';
+import ComparisonHistogram, { HistogramSeries } from '../plotting/comparison-histogram';
+import { formatMedianDifference, summarize } from '../../app/utils/histogram-bins';
 import { DropArea, FileLine } from './job-form-parts';
 
 const CSV_FILES = { 'text/csv': ['.csv'], 'text/tab-separated-values': ['.tsv'], 'text/plain': ['.txt'] };
@@ -395,7 +396,7 @@ const JobParticleSizes: React.FC<Props> = ({ jobId, kind, sourceJobId }) => {
 			)}
 
 			{values.length > 0
-				? <ParticleSizeHistogram series={series} unit="µm" asShares={!!reference} />
+				? <ComparisonHistogram series={series} xLabel="Diameter" unit="µm" asShares={!!reference} />
 				: <p className="text-gray-500">All particles touch the image edge, so none are left.</p>}
 
 			<div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">

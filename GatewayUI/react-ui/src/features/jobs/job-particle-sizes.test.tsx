@@ -6,7 +6,7 @@ import { useStore } from '../../app/stores/store';
 import { ParticleDiameters, SizeReference } from '../../app/models/particleSizes';
 
 const mockHistogram = jest.fn();
-jest.mock('./particle-size-histogram', () => (props: unknown) => { mockHistogram(props); return null; });
+jest.mock('../plotting/comparison-histogram', () => (props: unknown) => { mockHistogram(props); return null; });
 jest.mock('../../app/stores/store', () => ({ useStore: jest.fn() }));
 jest.mock('react-hot-toast', () => ({ __esModule: true, default: { error: jest.fn() } }));
 

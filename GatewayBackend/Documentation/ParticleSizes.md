@@ -61,8 +61,10 @@ The first version linked monolayers to segmentations in a `ParticleComparisonLin
 | `Infrastructure/DTOs/ParticleSizeDtos.cs`, `Services/*/ParticleSizeService.cs` | Proxy, cache, reference |
 | `API/Controllers/JobsController.cs` | Endpoints |
 | `Tests/ParticleSizeTests.cs` | Backend tests |
-| `react-ui/src/app/helpers/particleSizes.ts`, `app/models/particleSizes.ts` | Bins, statistics, CSV, answer checks |
-| `react-ui/src/features/jobs/particle-size-histogram.tsx` | The histogram (Plotly) |
+| `react-ui/src/app/helpers/particleSizes.ts`, `app/models/particleSizes.ts` | Edge selection, source check, CSV, answer checks |
+| `react-ui/src/app/utils/histogram-bins.ts` | Shared bins, medians and quartiles, median difference (not specific to particles) |
+| `react-ui/src/app/utils/plot-colors.ts` | `SIZE_COLORS`: job, reference and source |
+| `react-ui/src/features/plotting/comparison-histogram.tsx` | `ComparisonHistogram` (Plotly): series on shared bins, as bars or outlines, with medians. Separate from `HistogramPlot` (Explore Data, scaffold groups), which uses Plotly's own binning |
 | `react-ui/src/features/jobs/job-particle-sizes.tsx` | The Particle sizes row of segmentation and LOVAMAP jobs |
 
 ## Next

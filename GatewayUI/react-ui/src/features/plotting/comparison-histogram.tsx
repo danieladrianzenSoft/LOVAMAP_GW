@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import Plot from 'react-plotly.js';
 import PlotlyLoader from '../../app/helpers/PlotlyLoader';
-import { binCounts, binShares, sharedBinEdges, summarize } from '../../app/helpers/particleSizes';
+import { binCounts, binShares, sharedBinEdges, summarize } from '../../app/utils/histogram-bins';
 
 export interface HistogramSeries {
 	name: string;
@@ -13,13 +13,20 @@ export interface HistogramSeries {
 
 interface Props {
 	series: HistogramSeries[];
-	unit: 'µm' | 'px';
+	/** The quantity on the x axis, such as "Diameter" */
+	xLabel: string;
+	unit: string;
 	/** Shares in % instead of counts: needed to compare lists of different lengths */
 	asShares?: boolean;
+	/** What the y axis counts when not in shares */
+	itemLabel?: string;
 }
 
-/** A histogram of particle diameters. All series share the same bins. Dotted lines are the medians. */
-const ParticleSizeHistogram: React.FC<Props> = ({ series, unit, asShares = false }) => {
+/**
+ * A histogram that compares lists of values, such as a job's particle sizes with a reference. All series
+ * share the same bins (histogram-bins.ts), so they compare bar by bar. Dotted lines are the medians.
+ */
+const ComparisonHistogram: React.FC<Props> = ({ series, xLabel, unit, asShares = false, itemLabel = 'Particles' }) => {
 	const chart = useMemo(() => {
 		const drawn = series.filter((s) => s.values.length > 0);
 		const edges = sharedBinEdges(drawn.map((s) => s.values));
@@ -51,9 +58,9 @@ const ParticleSizeHistogram: React.FC<Props> = ({ series, unit, asShares = false
 		return { data, medians };
 	}, [series, unit, asShares]);
 
-	if (!chart) return <p className="text-gray-500">There are no particle sizes to draw.</p>;
+	if (!chart) return <p className="text-gray-500">There are no values to draw.</p>;
 	return (
-		<div className="h-72" data-testid="particle-size-histogram">
+		<div className="h-72" data-testid="comparison-histogram">
 			<Plot
 				data={chart.data}
 				layout={{
@@ -62,8 +69,8 @@ const ParticleSizeHistogram: React.FC<Props> = ({ series, unit, asShares = false
 					hovermode: 'x unified',
 					showlegend: series.length > 1,
 					shapes: chart.medians,
-					xaxis: { title: { text: `Diameter (${unit})` }, zeroline: false },
-					yaxis: { title: { text: asShares ? 'Share of particles (%)' : 'Particles' }, rangemode: 'tozero' },
+					xaxis: { title: { text: `${xLabel} (${unit})` }, zeroline: false },
+					yaxis: { title: { text: asShares ? `Share of ${itemLabel.toLowerCase()} (%)` : itemLabel }, rangemode: 'tozero' },
 					legend: { orientation: 'h', y: 1.15, x: 0 },
 					margin: { t: series.length > 1 ? 40 : 10, r: 10, l: 55, b: 45 },
 					font: { size: 12, color: '#4B5563' },
@@ -77,4 +84,4 @@ const ParticleSizeHistogram: React.FC<Props> = ({ series, unit, asShares = false
 	);
 };
 
-export default ParticleSizeHistogram;
+export default ComparisonHistogram;
