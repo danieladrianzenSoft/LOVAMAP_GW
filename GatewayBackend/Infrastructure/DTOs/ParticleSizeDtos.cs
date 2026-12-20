@@ -15,6 +15,8 @@ namespace Infrastructure.DTOs
 		public string? Method { get; set; }
 		/// <summary>Monolayer only, as core gives it, e.g. "equivalentCircle"</summary>
 		public string? DiameterDefinition { get; set; }
+		/// <summary>Monolayer only: particles at the image border that the analysis left out, so they are not in Diameters.</summary>
+		public int? EdgeExcludedCount { get; set; }
 		/// <summary>In µm</summary>
 		public List<double> Diameters { get; set; } = new();
 		public DateTime SetAt { get; set; }

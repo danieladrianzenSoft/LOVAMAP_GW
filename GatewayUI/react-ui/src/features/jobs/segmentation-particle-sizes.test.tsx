@@ -22,7 +22,7 @@ const diameters = (whole: number[], edge: number[] = []): ParticleDiameters => (
 });
 
 const monolayerReference: SizeReference = {
-	source: 'monolayer', name: 'layer.tif', monolayerJobId: MONOLAYER_ID, method: 'cellpose', diameterDefinition: 'equivalentCircle',
+	source: 'monolayer', name: 'layer.tif', monolayerJobId: MONOLAYER_ID, method: 'cellpose', diameterDefinition: 'equivalentCircle', edgeExcludedCount: 12,
 	diameters: range(100, 40), setAt: '2026-12-20T00:00:00Z',
 };
 
@@ -56,11 +56,13 @@ test('the histogram shows all particles by default, and the ones at the image ed
 	expect(series).toHaveLength(1);
 	expect(series[0].values).toHaveLength(40);
 	expect([asShares, unit]).toEqual([false, 'µm']);
-	expect(page()).toContain('(10 of 40.');
+	expect(page()).toContain('Exclude edge particles (10 of 40)');
 	expect(page()).toContain('Median: 119.5 µm (40 particles)');
 	expect(screen.getByRole('button', { name: /Add reference/ })).toBeInTheDocument();
 
-	fireEvent.click(screen.getByLabelText(/Exclude particles at the image edge/));
+	expect(screen.getByLabelText(/Exclude edge particles \(10 of 40\)/)).not.toBeChecked();
+	expect(page()).not.toContain('monolayer reference');
+	fireEvent.click(screen.getByLabelText(/Exclude edge particles/));
 	expect(lastHistogram().series[0].values).toHaveLength(30);
 	expect(page()).toContain('Median: 124.5 µm (30 particles)');
 });
@@ -77,7 +79,11 @@ test('a monolayer job can be added as the reference', async () => {
 	const { series, asShares } = lastHistogram();
 	expect(series.map((s: { name: string }) => s.name)).toEqual(['This segmentation', 'Reference: layer.tif']);
 	expect(asShares).toBe(true);
-	expect(page()).toContain('Reference median: 119.5 µm (40 particles) · this segmentation ±0%');
+	// A monolayer has no edge particles, so they are left out here too, for a 1:1 comparison
+	expect(series[0].values).toHaveLength(30);
+	expect(screen.getByLabelText(/Exclude edge particles/)).toBeChecked();
+	expect(page()).toContain('The monolayer reference never has them (its analysis left out 12)');
+	expect(page()).toContain('Reference median: 119.5 µm (40 particles) · this segmentation +4%');
 	expect(screen.getByRole('link', { name: 'layer.tif' })).toHaveAttribute('href', `/jobs/${MONOLAYER_ID}`);
 	expect(page()).toContain('Small differences are normal');
 	expect(screen.queryByRole('group', { name: 'Add a reference' })).toBeNull();
@@ -168,4 +174,22 @@ test('an error inside stays in this section', async () => {
 
 	expect(page()).toContain('The particle sizes could not be shown.');
 	(console.error as jest.Mock).mockRestore();
+});
+
+test('with a monolayer reference, edge particles stay in if excluding them would leave none', async () => {
+	await show({
+		getParticleDiameters: jest.fn().mockResolvedValue(diameters([], range(60, 10))),
+		getSizeReference: jest.fn().mockResolvedValue(monolayerReference),
+	});
+
+	expect(screen.getByLabelText(/Exclude edge particles/)).not.toBeChecked();
+	expect(lastHistogram().series[0].values).toHaveLength(10);
+});
+
+test('a CSV reference does not change which particles are shown', async () => {
+	const csvReference = { ...monolayerReference, source: 'csv', name: 'sizes.csv', monolayerJobId: null, method: null, diameterDefinition: null, edgeExcludedCount: null };
+	await show({ getSizeReference: jest.fn().mockResolvedValue(csvReference) });
+
+	expect(screen.getByLabelText(/Exclude edge particles/)).not.toBeChecked();
+	expect(page()).not.toContain('monolayer reference');
 });

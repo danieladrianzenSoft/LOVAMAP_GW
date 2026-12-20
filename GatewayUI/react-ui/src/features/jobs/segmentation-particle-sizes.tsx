@@ -14,7 +14,14 @@ import ParticleSizeHistogram, { HistogramSeries } from './particle-size-histogra
 const JOB_COLOR = '#2563EB';
 const REFERENCE_COLOR = '#EA580C';
 
-const EDGE_HELP = 'They may be cut off, and then read too small. A monolayer analysis leaves such particles out too.';
+const EDGE_HELP = 'Particles that touch the image border may be cut off, so they read too small.';
+
+/**
+ * A monolayer has no edge particles to show: its analysis leaves them out. So the two compare 1:1 with
+ * the 3D edge particles left out too, unless that leaves none.
+ */
+const shouldExcludeEdge = (sizes: ParticleDiameters, reference: SizeReference | null) =>
+	reference?.source === 'monolayer' && sizes.particles.some((p) => !p.touchesEdge);
 
 type ServerError = { message?: string; errorCode?: string } | null | undefined;
 
@@ -155,6 +162,7 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 			]);
 			setDiameters(sizes);
 			setReference(stored);
+			setExcludeEdge(shouldExcludeEdge(sizes, stored));
 		} catch (error) {
 			const { message, errorCode } = (error as ServerError) ?? {};
 			setLoadError(describeSizesError(errorCode, message));
@@ -167,7 +175,9 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 
 	const set = async (toSet: SizeReferenceToSet): Promise<string | null> => {
 		try {
-			setReference(await jobStore.setSizeReference(jobId, toSet));
+			const stored = await jobStore.setSizeReference(jobId, toSet);
+			setReference(stored);
+			if (diameters) setExcludeEdge(shouldExcludeEdge(diameters, stored));
 			setIsPicking(false);
 			return null;
 		} catch (error) {
@@ -205,13 +215,19 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 	return (
 		<div className="space-y-2">
 			{diameters.touchingEdgeCount > 0 && (
-				<label className="flex items-center gap-2">
-					<input type="checkbox" checked={excludeEdge} onChange={(e) => setExcludeEdge(e.target.checked)} />
-					<span>
-						Exclude particles at the image edge{' '}
-						<span className="text-gray-500">({diameters.touchingEdgeCount} of {diameters.particleCount}. {EDGE_HELP})</span>
-					</span>
-				</label>
+				<div>
+					<label className="flex items-center gap-2">
+						<input type="checkbox" checked={excludeEdge} onChange={(e) => setExcludeEdge(e.target.checked)} />
+						<span>Exclude edge particles <span className="text-gray-500">({diameters.touchingEdgeCount} of {diameters.particleCount})</span></span>
+					</label>
+					<p className="ml-6 text-xs text-gray-500">
+						{EDGE_HELP}
+						{reference?.source === 'monolayer' && (
+							<> The monolayer reference never has them{reference.edgeExcludedCount
+								? ` (its analysis left out ${reference.edgeExcludedCount})` : ''}, so exclude them here to compare like with like.</>
+						)}
+					</p>
+				</div>
 			)}
 
 			{values.length > 0

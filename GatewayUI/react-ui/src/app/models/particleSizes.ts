@@ -26,6 +26,7 @@ export interface SizeReference {
 	monolayerJobId: string | null; // the job may have been deleted since
 	method: MonolayerMethod | null;
 	diameterDefinition: DiameterDefinition | null;
+	edgeExcludedCount: number | null; // monolayer only: border particles the analysis left out, not in diameters
 	diameters: number[]; // µm
 	setAt: string;
 }

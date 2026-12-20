@@ -170,6 +170,8 @@ namespace Services.Services
 				MonolayerJobId = monolayer.Id.ToString(),
 				Method = Text("method"),
 				DiameterDefinition = Text("diameterDefinition"),
+				EdgeExcludedCount = root.TryGetProperty("edgeExcludedCount", out var excluded) && excluded.ValueKind == JsonValueKind.Number
+					? excluded.GetInt32() : null,
 				Diameters = diameters,
 				SetAt = DateTime.UtcNow,
 			}, null);

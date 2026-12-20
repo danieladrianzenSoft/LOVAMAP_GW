@@ -31,7 +31,7 @@ public class ParticleSizeTests : IDisposable
             jobId = $"{job.Id}", source, method = source == "monolayer" ? "cellpose" : null,
             diameterDefinition = source == "monolayer" ? "equivalentCircle" : "equivalentSphere",
             unit, particleCount = particles.Length, touchingEdgeCount = particles.Count(p => p.TouchesEdge),
-            edgeExcludedCount = 0,
+            edgeExcludedCount = source == "monolayer" ? 12 : 0,
             particles = particles.Select(p => new { diameter = p.Diameter, touchesEdge = p.TouchesEdge }),
         });
         Core.Files[$"{job.Id}/particle-diameters"] = (body, "application/json");
@@ -131,6 +131,7 @@ public class ParticleSizeTests : IDisposable
             (stored.GetProperty("source").GetString(), stored.GetProperty("name").GetString(), stored.GetProperty("monolayerJobId").GetString(),
                 stored.GetProperty("method").GetString(), stored.GetProperty("diameterDefinition").GetString()));
         Assert.Equal([110, 120.5], stored.GetProperty("diameters").EnumerateArray().Select(d => d.GetDouble()));
+        Assert.Equal(12, stored.GetProperty("edgeExcludedCount").GetInt32());
         Assert.Equal(fromMonolayer.ToString(), stored.ToString());
 
         var fromCsv = (await ReadAsync(await SetAsync(user, segmentation, new { fileName = "C:\\data\\sizes.csv", diameters = new[] { 95.5, 101 } }),

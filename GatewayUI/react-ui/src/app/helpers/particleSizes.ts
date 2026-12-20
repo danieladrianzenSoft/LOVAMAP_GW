@@ -198,6 +198,7 @@ export const readReference = (value: unknown): SizeReference | null => {
 		monolayerJobId: typeof value.monolayerJobId === 'string' ? value.monolayerJobId : null,
 		method: value.method === 'circles' || value.method === 'cellpose' ? value.method : null,
 		diameterDefinition: value.diameterDefinition in DIAMETER_DEFINITIONS ? value.diameterDefinition : null,
+		edgeExcludedCount: isFiniteNumber(value.edgeExcludedCount) ? value.edgeExcludedCount : null,
 		diameters,
 		setAt: typeof value.setAt === 'string' ? value.setAt : '',
 	};
