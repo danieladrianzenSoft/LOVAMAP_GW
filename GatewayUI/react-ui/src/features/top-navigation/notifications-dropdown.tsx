@@ -38,7 +38,7 @@ const NotificationsDropdown: React.FC = () => {
 						<div className="flex items-center justify-between px-3 py-2">
 							<span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Notifications</span>
 							<MenuItem>
-								<button onClick={open} className="text-xs font-medium text-primary-700 hover:underline data-[focus]:underline">
+								<button onClick={open} className="text-xs font-medium text-link-100 hover:underline data-[focus]:underline">
 									View all
 								</button>
 							</MenuItem>

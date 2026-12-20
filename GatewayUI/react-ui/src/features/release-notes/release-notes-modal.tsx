@@ -42,7 +42,7 @@ const ReleaseNotesModal: React.FC = () => {
 					{unseen.map((note) => <ReleaseNoteEntry key={note.id} note={note} />)}
 				</div>
 				<div className="flex items-center justify-between gap-4 border-t border-gray-200 px-6 py-3">
-					<Link to="/whats-new" onClick={dismiss} className="text-sm text-primary-700 hover:underline">
+					<Link to="/whats-new" onClick={dismiss} className="text-sm text-link-100 hover:underline">
 						All release notes
 					</Link>
 					<button onClick={dismiss} className="button-primary">Got it</button>
