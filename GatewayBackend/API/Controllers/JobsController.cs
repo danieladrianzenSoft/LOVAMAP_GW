@@ -23,9 +23,11 @@ public class JobsController : ControllerBase
 	private readonly IModelMapper _modelMapper;
 	private readonly IBiomatchaJobService _biomatcha;
 	private readonly IMonolayerJobService _monolayer;
+	private readonly IParticleComparisonService _comparison;
 
-	public JobsController(ILogger<JobsController> logger, ILovamapCoreJobService jobService, IConfiguration configuration, IUserService userService, IUserAuthHelper userAuthHelper, IModelMapper modelMapper, IBiomatchaJobService biomatcha, IMonolayerJobService monolayer)
+	public JobsController(ILogger<JobsController> logger, ILovamapCoreJobService jobService, IConfiguration configuration, IUserService userService, IUserAuthHelper userAuthHelper, IModelMapper modelMapper, IBiomatchaJobService biomatcha, IMonolayerJobService monolayer, IParticleComparisonService comparison)
 	{
+		_comparison = comparison;
 		_logger = logger;
 		_jobService = jobService;
 		_configuration = configuration;
@@ -537,6 +539,87 @@ public class JobsController : ControllerBase
 		return job.IsFollowedFromTheStart()
 			? StatusCode(202, new ApiResponse<string>(202, "Cancelling the job"))
 			: Ok(new ApiResponse<string>(200, "Job cancelled"));
+	}
+
+	// ---- Particle size comparison: a monolayer (2D) against 3D segmentations of the same particles ----
+
+	private async Task<bool> IsAdminAsync(string userId) => await _userAuthHelper.IsInRole(userId, "administrator");
+
+	private ObjectResult Failure(int status, string? errorCode, string? message) =>
+		StatusCode(status, ApiResponse<string>.Fail(status, errorCode ?? "error", message ?? "Action failed"));
+
+	/// <summary>Core's particle-diameters answer, unchanged. Kept in memory once the job has completed.</summary>
+	[HttpGet("{jobId}/particle-diameters")]
+	public async Task<IActionResult> GetParticleDiameters([FromRoute] string jobId, CancellationToken ct)
+	{
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+
+		var result = await _comparison.GetParticleDiametersAsync(job, ct);
+		return result.Status == 200
+			? Content(result.Json!, "application/json")
+			: Failure(result.Status, result.ErrorCode, result.Message);
+	}
+
+	/// <summary>The particle sizes of a monolayer and of every segmentation linked to it, in one answer.</summary>
+	[HttpGet("{jobId}/particle-comparison")]
+	public async Task<IActionResult> GetParticleComparison([FromRoute] string jobId, CancellationToken ct)
+	{
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		if (job.JobType != JobType.MonolayerAnalysis)
+			return Failure(400, "not_a_monolayer", "Comparisons are made from a monolayer analysis.");
+
+		var userId = _userService.GetCurrentUserId()!;
+		var comparison = await _comparison.GetComparisonAsync(job, userId, await IsAdminAsync(userId), ct);
+		return Ok(new ApiResponse<ParticleComparisonDto>(200, "", comparison));
+	}
+
+	/// <summary>For a monolayer: the segmentations it is compared with. For a segmentation: the monolayers.</summary>
+	[HttpGet("{jobId}/comparison-links")]
+	public async Task<IActionResult> GetComparisonLinks([FromRoute] string jobId)
+	{
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+
+		var userId = _userService.GetCurrentUserId()!;
+		var links = await _comparison.GetLinksAsync(job, userId, await IsAdminAsync(userId));
+		return Ok(new ApiResponse<List<ParticleComparisonLinkDto>>(200, "", links));
+	}
+
+	/// <summary>Segmentation jobs of the monolayer's owner that can still be linked to it.</summary>
+	[HttpGet("{jobId}/comparison-candidates")]
+	public async Task<IActionResult> GetComparisonCandidates([FromRoute] string jobId)
+	{
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+		if (job.JobType != JobType.MonolayerAnalysis)
+			return Failure(400, "not_a_monolayer", "Only a monolayer analysis can be linked to segmentations.");
+
+		return Ok(new ApiResponse<List<JobToReturnDto>>(200, "", await _comparison.GetCandidatesAsync(job)));
+	}
+
+	[HttpPost("{jobId}/comparison-links")]
+	public async Task<IActionResult> LinkForComparison([FromRoute] string jobId, [FromBody] LinkParticleComparisonDto dto)
+	{
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+
+		var userId = _userService.GetCurrentUserId()!;
+		var result = await _comparison.LinkAsync(job, dto.SegmentationJobId, userId, await IsAdminAsync(userId));
+		return result.Link != null
+			? StatusCode(result.Status, new ApiResponse<ParticleComparisonLinkDto>(result.Status, result.Status == 201 ? "Linked" : "Already linked", result.Link))
+			: Failure(result.Status, result.ErrorCode, result.Message);
+	}
+
+	[HttpDelete("{jobId}/comparison-links/{segmentationJobId}")]
+	public async Task<IActionResult> UnlinkFromComparison([FromRoute] string jobId, [FromRoute] string segmentationJobId)
+	{
+		var (job, error) = await FindMyJobAsync(jobId);
+		if (job == null) return error!;
+
+		var result = await _comparison.UnlinkAsync(job, segmentationJobId);
+		return result.Status == 204 ? NoContent() : Failure(result.Status, result.ErrorCode, result.Message);
 	}
 
 	[HttpGet("{jobId}/logs")]

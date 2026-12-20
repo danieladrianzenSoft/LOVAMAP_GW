@@ -19,5 +19,7 @@ namespace Infrastructure.IHelpers
 		Task<HttpResponseMessage> GetJobOutputsAsync(string jobId, CancellationToken ct = default);
 		Task<HttpResponseMessage> GetJobOutputFileAsync(string jobId, string name, CancellationToken ct = default);
 		Task<HttpResponseMessage> CancelJobAsync(string jobId, CancellationToken ct = default);
+		/// <summary>The diameter of every particle of a segmentation or monolayer job, in the same form for both.</summary>
+		Task<HttpResponseMessage> GetJobParticleDiametersAsync(string jobId, CancellationToken ct = default);
 	}
 }

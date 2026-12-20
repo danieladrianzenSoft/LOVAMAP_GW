@@ -248,7 +248,7 @@ Scaffolds are automatically tagged with classifications (e.g., by particle shape
 
 | Controller | Pillar | Key Functionality |
 |---|---|---|
-| **Jobs** | Analysis | Submit analysis/segmentation/mesh jobs, track status, download results, save outputs |
+| **Jobs** | Analysis | Submit analysis/segmentation/mesh jobs, track status, download results, save outputs, compare monolayer and 3D particle sizes |
 | **ScaffoldGroups** | Storage | CRUD for scaffold groups, batch upload, filtering, AI search, image management |
 | **Descriptors** | Storage + Standardization | Query pore/global descriptors by scaffold, descriptor type taxonomy |
 | **Domains** | Storage + Analysis | Upload/download 3D meshes (.glb), domain metadata, batch replacement |

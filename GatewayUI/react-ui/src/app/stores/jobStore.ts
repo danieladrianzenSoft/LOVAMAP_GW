@@ -3,6 +3,7 @@ import * as signalR from "@microsoft/signalr";
 import agent from "../api/agent";
 import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, MonolayerJob, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
 import { store } from "./store";
+import { ParticleComparison, ParticleComparisonLink } from "../models/particleComparison";
 import environment from "../environments/environment";
 import { formatResetDate, isBiomatchaAvailable } from "../helpers/segmentationMethods";
 
@@ -346,6 +347,25 @@ export default class JobStore {
 			console.error('Error fetching input file:', error);
 			return null;
 		}
+	}
+
+	// Particle size comparison of a monolayer with 3D segmentations. These throw the server's ApiResponse on errors.
+
+	getParticleComparison = async (jobId: string): Promise<ParticleComparison> =>
+		(await agent.Jobs.getParticleComparison(jobId)).data;
+
+	getComparisonLinks = async (jobId: string): Promise<ParticleComparisonLink[]> =>
+		(await agent.Jobs.getComparisonLinks(jobId)).data;
+
+	getComparisonCandidates = async (jobId: string): Promise<JobDetailed[]> =>
+		(await agent.Jobs.getComparisonCandidates(jobId)).data;
+
+	linkForComparison = async (monolayerJobId: string, segmentationJobId: string): Promise<void> => {
+		await agent.Jobs.linkForComparison(monolayerJobId, segmentationJobId);
+	}
+
+	unlinkFromComparison = async (monolayerJobId: string, segmentationJobId: string): Promise<void> => {
+		await agent.Jobs.unlinkFromComparison(monolayerJobId, segmentationJobId);
 	}
 
 	getPreviewFile = async (jobId: string, filename: string): Promise<Blob | null> => {

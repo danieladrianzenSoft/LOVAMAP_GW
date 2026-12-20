@@ -35,6 +35,7 @@ public partial class DataContext : IdentityDbContext<User, Role, string>
     public DbSet<AISearch> AISearches { get; set; }
 	public DbSet<ContentPage> ContentPages { get; set; }
 	public DbSet<ContentSection> ContentSections { get; set; }
+	public DbSet<ParticleComparisonLink> ParticleComparisonLinks { get; set; }
 
 	protected override void OnModelCreating(ModelBuilder builder)
 	{
@@ -403,6 +404,22 @@ public partial class DataContext : IdentityDbContext<User, Role, string>
 		builder.Entity<Job>()
 			.Property(j => j.RunConfiguration)
 			.HasColumnType("jsonb");
+
+		// A monolayer compared with a 3D segmentation. Deleting either job deletes the link.
+		builder.Entity<ParticleComparisonLink>()
+			.HasIndex(l => new { l.MonolayerJobId, l.SegmentationJobId })
+			.IsUnique();
+		builder.Entity<ParticleComparisonLink>().HasIndex(l => l.SegmentationJobId);
+		builder.Entity<ParticleComparisonLink>()
+			.HasOne(l => l.MonolayerJob)
+			.WithMany()
+			.HasForeignKey(l => l.MonolayerJobId)
+			.OnDelete(DeleteBehavior.Cascade);
+		builder.Entity<ParticleComparisonLink>()
+			.HasOne(l => l.SegmentationJob)
+			.WithMany()
+			.HasForeignKey(l => l.SegmentationJobId)
+			.OnDelete(DeleteBehavior.Cascade);
 
 		// Many-to-Many: Scaffold to Tags
         builder.Entity<ScaffoldTag>()

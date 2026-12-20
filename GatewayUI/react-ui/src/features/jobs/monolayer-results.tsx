@@ -7,6 +7,7 @@ import { MonolayerResults as Results, withFileName } from '../../app/helpers/mon
 import { getMonolayerCitation } from '../../app/helpers/citations';
 import CitationText from './citation-text';
 import FullSizeImage, { createPngUrl } from './full-size-image';
+import ParticleSizeComparison from './particle-size-comparison';
 import { getResultFileName } from '../../app/helpers/segmentationMethods';
 
 const INPUT = 'input.png';
@@ -157,6 +158,10 @@ const MonolayerResults: React.FC<Props> = ({ job, saveBlob }) => {
 						Check that the particles were recognized correctly. The measurements are only as good as this segmentation.
 					</p>
 				)}
+			</Section>
+
+			<Section label="Compare with 3D">
+				<ParticleSizeComparison job={job} outlinesUrl={found} warnings={warnings} />
 			</Section>
 
 			{/* The image always says µm, which is wrong if the pixel size is unknown */}

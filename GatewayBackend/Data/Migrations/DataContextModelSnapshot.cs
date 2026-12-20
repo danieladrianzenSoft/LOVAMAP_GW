@@ -558,6 +558,36 @@ namespace Data.Migrations
                     b.ToTable("OtherDescriptors");
                 });
 
+            modelBuilder.Entity("Data.Models.ParticleComparisonLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("MonolayerJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SegmentationJobId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SegmentationJobId");
+
+                    b.HasIndex("MonolayerJobId", "SegmentationJobId")
+                        .IsUnique();
+
+                    b.ToTable("ParticleComparisonLinks");
+                });
+
             modelBuilder.Entity("Data.Models.ParticlePropertyGroup", b =>
                 {
                     b.Property<int>("Id")
@@ -1365,6 +1395,25 @@ namespace Data.Migrations
                     b.Navigation("Job");
 
                     b.Navigation("Scaffold");
+                });
+
+            modelBuilder.Entity("Data.Models.ParticleComparisonLink", b =>
+                {
+                    b.HasOne("Data.Models.Job", "MonolayerJob")
+                        .WithMany()
+                        .HasForeignKey("MonolayerJobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Data.Models.Job", "SegmentationJob")
+                        .WithMany()
+                        .HasForeignKey("SegmentationJobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MonolayerJob");
+
+                    b.Navigation("SegmentationJob");
                 });
 
             modelBuilder.Entity("Data.Models.ParticlePropertyGroup", b =>

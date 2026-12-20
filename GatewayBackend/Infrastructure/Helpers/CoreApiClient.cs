@@ -120,6 +120,11 @@ namespace Infrastructure.Helpers
 		{
 			return _http.PostAsync($"jobs/{jobId}/cancel", null, ct);
 		}
+
+		public Task<HttpResponseMessage> GetJobParticleDiametersAsync(string jobId, CancellationToken ct = default)
+		{
+			return _http.GetAsync($"jobs/{jobId}/particle-diameters", ct);
+		}
 	}
 }
 

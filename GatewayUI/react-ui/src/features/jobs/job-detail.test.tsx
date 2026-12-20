@@ -9,6 +9,7 @@ jest.mock('../../app/api/agent', () => ({ __esModule: true, default: {} }));
 jest.mock('./job-mesh-viewer', () => () => null);
 jest.mock('./job-visualization', () => () => null);
 jest.mock('./segmentation-comparison-view', () => () => null);
+jest.mock('./particle-size-comparison', () => ({ __esModule: true, default: () => null, LinkedMonolayers: () => null }));
 jest.mock('./scaffold-group-details-form', () => () => null);
 
 const store = {

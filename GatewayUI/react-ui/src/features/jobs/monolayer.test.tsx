@@ -17,6 +17,7 @@ jest.mock('../../app/api/agent', () => ({ __esModule: true, default: { Jobs: { g
 jest.mock('./job-mesh-viewer', () => () => null);
 jest.mock('./job-visualization', () => () => null);
 jest.mock('./segmentation-comparison-view', () => () => null);
+jest.mock('./particle-size-comparison', () => ({ __esModule: true, default: () => null, LinkedMonolayers: () => null }));
 jest.mock('./scaffold-group-details-form', () => () => null);
 
 // As for ASA_029_23-02_series1.tif. Written like core does, with 131.0.

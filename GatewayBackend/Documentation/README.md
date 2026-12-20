@@ -17,6 +17,7 @@ Developer and architecture docs for the LOVAMAP Gateway.
 |----------|-------------|
 | [Batch Mesh Replace](BatchMeshReplace.md) | Admin utility to batch-replace scaffold mesh files (.glb) and metadata |
 | [Persist Job Results](PersistJobResultsToDB.md) | Plan for persisting computed descriptors to the database on job upload |
+| [Particle Size Comparison](ParticleSizeComparison.md) | Compare a monolayer's particle sizes with 3D segmentations: link table, cached core proxy, comparison chart |
 
 ## Reference Data
 

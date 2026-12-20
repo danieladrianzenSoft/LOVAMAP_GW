@@ -3,6 +3,7 @@ import History from "../helpers/History";
 import { store } from "../stores/store";
 import { User, UserChangePassword, UserConfirmEmail, UserLogin, UserRegister, UserResetPassword } from "../models/user";
 import { ApiResponse } from "../models/apiResponse";
+import { ParticleComparison, ParticleComparisonLink } from "../models/particleComparison";
 import { Tag } from "../models/tag";
 import { ScaffoldGroup, ScaffoldGroupDetailsUpdate, ScaffoldGroupMatch, ScaffoldGroupToCreate } from "../models/scaffoldGroup";
 import { DescriptorType, DescriptorTypeToUpdate } from "../models/descriptorType";
@@ -369,6 +370,16 @@ const Jobs = {
         });
         return response.data;
     },
+    getParticleComparison: (jobId: string) =>
+        requests.get<ApiResponse<ParticleComparison>>(`/jobs/${jobId}/particle-comparison`),
+    getComparisonLinks: (jobId: string) =>
+        requests.get<ApiResponse<ParticleComparisonLink[]>>(`/jobs/${jobId}/comparison-links`),
+    getComparisonCandidates: (jobId: string) =>
+        requests.get<ApiResponse<JobDetailed[]>>(`/jobs/${jobId}/comparison-candidates`),
+    linkForComparison: (monolayerJobId: string, segmentationJobId: string) =>
+        requests.post<ApiResponse<ParticleComparisonLink>>(`/jobs/${monolayerJobId}/comparison-links`, { segmentationJobId }),
+    unlinkFromComparison: (monolayerJobId: string, segmentationJobId: string) =>
+        requests.del<void>(`/jobs/${monolayerJobId}/comparison-links/${segmentationJobId}`),
     getPreviewList: async (jobId: string): Promise<{ jobId: string; files: string[] }> => {
         const response = await axios.get(`/jobs/${jobId}/previews`);
         return response.data;

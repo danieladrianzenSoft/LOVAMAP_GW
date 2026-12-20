@@ -32,6 +32,10 @@ public sealed class FakeCore : IAsyncDisposable
     public ConcurrentDictionary<string, (byte[] Bytes, string Type)> Files { get; } = new();
     /// <summary>Names that core gives to the files above, if not the end of the path.</summary>
     public ConcurrentDictionary<string, string> DownloadNames { get; } = new();
+    /// <summary>Answers by path below /jobs/, such as an error. Used before Files.</summary>
+    public ConcurrentDictionary<string, IResult> Answers { get; } = new();
+    /// <summary>How often each path below /jobs/ was asked for with GET.</summary>
+    public ConcurrentDictionary<string, int> Gets { get; } = new();
     /// <summary>Job IDs that the gateway asked to cancel.</summary>
     public ConcurrentQueue<string> Cancelled { get; } = new();
 
@@ -158,8 +162,12 @@ public sealed class FakeCore : IAsyncDisposable
         });
 
         _app.MapGet("/jobs/{jobId}/{**path}", (string jobId, string path) =>
-            Files.TryGetValue($"{jobId}/{path}", out var file)
-                ? Results.File(file.Bytes, file.Type, DownloadNames.GetValueOrDefault($"{jobId}/{path}") ?? Path.GetFileName(path)) : Results.NotFound());
+        {
+            Gets.AddOrUpdate($"{jobId}/{path}", 1, (_, n) => n + 1);
+            if (Answers.TryGetValue($"{jobId}/{path}", out var answer)) return answer;
+            return Files.TryGetValue($"{jobId}/{path}", out var file)
+                ? Results.File(file.Bytes, file.Type, DownloadNames.GetValueOrDefault($"{jobId}/{path}") ?? Path.GetFileName(path)) : Results.NotFound();
+        });
 
         await _app.StartAsync();
     }
