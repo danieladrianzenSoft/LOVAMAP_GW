@@ -26,11 +26,12 @@ test('the bell lists the latest release notes, without a badge, and leads to "Wh
 	await act(async () => { fireEvent.click(bell); });
 
 	const items = screen.getAllByRole('menuitem');
+	// "View all" first, next to the title, then the 5 latest notes
 	expect(items.map((i) => i.textContent)).toEqual([
+		'View all',
 		...[1, 2, 3, 4, 5].map((i) => `Note ${i}Particle segmentation · Cellpose AI · December 15, 2026Summary ${i}`),
-		"See all in What's new",
 	]);
-	await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: "See all in What's new" })); });
+	await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'View all' })); });
 	expect(History.push).toHaveBeenCalledWith('/whats-new');
 	expect(agent.ReleaseNotes.markSeen).not.toHaveBeenCalled();
 });

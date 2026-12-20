@@ -77,14 +77,14 @@ Entries are returned in the usual `ApiResponse` wrapper:
   them newest first, grouped by entry. Closing it in any way (Got it, ×, Escape, the backdrop, "All release notes")
   posts `seen`. After that, nothing about those entries is shown again as a notification: no badge, popup or toast.
   Logged-out visitors get no popup.
-- **"What's new" page** (`/whats-new`, Learn section of the sidebar): every visible entry, newest first, in a card laid
-  out like the popup. Filtered by component: LOVAMAP, Particle segmentation, Monolayer analysis, Mesh workflows,
+- **"What's new" page** (`/whats-new`, Learn section of the sidebar): every visible entry, newest first, on a plain white
+  page like the tutorials (`routeTheme`), in a readable-width column. Filtered by component: LOVAMAP, Particle segmentation, Monolayer analysis, Mesh workflows,
   Platform. "Particle segmentation" covers Core's `particleSegmentation` and `biomatcha`; each note names its method
   ("Particle segmentation · Watershed" / "· Cellpose AI", from `SEGMENTATION_METHODS`, as on the segmentation form).
   The tools' own names (BioMATCHA, Gong) are never shown. A plain link: it
   marks nothing as seen and has no unread badge.
 - **Notifications** (bell next to the user icon, logged-in users, `features/top-navigation/notifications-dropdown.tsx`):
-  the 5 latest visible entries and "See all in What's new". No unread badge: new entries are announced by the popup.
+  "View all" next to the title (opens "What's new") and the 5 latest visible entries. No unread badge: new entries are announced by the popup.
 - **Changes are grouped by kind** under small headings (`ChangeList`, used by the popup, the page and the admin page),
   in this order: Breaking changes, Security, New, Improved, Changed, Deprecated, Fixed, then Other for a kind Core adds later.
 - **Admin page** (`/admin/release-notes`, Admin section): every entry with a "Hidden" checkbox, flags for admin-only

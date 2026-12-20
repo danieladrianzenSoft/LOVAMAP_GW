@@ -35,7 +35,14 @@ const NotificationsDropdown: React.FC = () => {
 					enter="transition ease-out duration-100" enterFrom="transform opacity-0 scale-95" enterTo="transform opacity-100 scale-100"
 					leave="transition ease-in duration-75" leaveFrom="transform opacity-100 scale-100" leaveTo="transform opacity-0 scale-95">
 					<MenuItems anchor={MENU_ANCHOR} className="dropdown-menu !w-80 max-h-[70vh]">
-						<div className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Notifications</div>
+						<div className="flex items-center justify-between px-3 py-2">
+							<span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Notifications</span>
+							<MenuItem>
+								<button onClick={open} className="text-xs font-medium text-primary-700 hover:underline data-[focus]:underline">
+									View all
+								</button>
+							</MenuItem>
+						</div>
 						{all === null && <div className="px-3 py-3 text-sm text-gray-400">Loading...</div>}
 						{all?.length === 0 && <div className="px-3 py-3 text-sm text-gray-500">No notifications yet.</div>}
 						{all?.slice(0, SHOWN).map((note) => (
@@ -49,11 +56,6 @@ const NotificationsDropdown: React.FC = () => {
 								</button>
 							</MenuItem>
 						))}
-						<MenuItem>
-							<button onClick={open} className="block w-full px-3 py-2 text-left text-sm font-medium text-primary-700 hover:bg-gray-50 data-[focus]:bg-gray-50">
-								See all in What's new
-							</button>
-						</MenuItem>
 					</MenuItems>
 				</Transition>
 			</Menu>
