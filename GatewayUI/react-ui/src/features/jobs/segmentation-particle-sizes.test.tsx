@@ -86,7 +86,7 @@ test('a monolayer job can be added as the reference', async () => {
 	expect(page()).toContain('Reference median: 119.5 µm (40 particles) · this segmentation +4%');
 	expect(screen.getByRole('link', { name: 'layer.tif' })).toHaveAttribute('href', `/jobs/${MONOLAYER_ID}`);
 	expect(page()).toContain('Small differences are normal');
-	expect(screen.queryByRole('group', { name: 'Add a reference' })).toBeNull();
+	expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('a CSV can be uploaded as the reference', async () => {
@@ -94,7 +94,7 @@ test('a CSV can be uploaded as the reference', async () => {
 	const jobStore = await show({ setSizeReference: jest.fn().mockResolvedValue(csvReference) });
 
 	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
-	fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }));
+	fireEvent.click(screen.getByRole('radio', { name: /Upload a CSV file/ }));
 	const file = new File(['diameter\n101.5\n99\n'], 'sizes.csv', { type: 'text/csv' });
 	Object.defineProperty(file, 'text', { value: async () => 'diameter\n101.5\n99\n' });
 	await act(async () => { fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } }); });
@@ -110,7 +110,7 @@ test('a CSV that cannot be read says why and cannot be used', async () => {
 	await show({});
 
 	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
-	fireEvent.click(screen.getByRole('button', { name: 'Upload CSV' }));
+	fireEvent.click(screen.getByRole('radio', { name: /Upload a CSV file/ }));
 	const file = new File([''], 'sizes.csv');
 	Object.defineProperty(file, 'text', { value: async () => '1,101.5\n2,99' });
 	await act(async () => { fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } }); });
@@ -129,7 +129,7 @@ test('a refused reference shows the server\'s reason', async () => {
 	await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Use as reference' })); });
 
 	expect(page()).toContain('The pixel size of this monolayer is unknown.');
-	expect(screen.getByRole('group', { name: 'Add a reference' })).toBeInTheDocument();
+	expect(screen.getByRole('dialog', { name: 'Add a reference' })).toBeInTheDocument();
 });
 
 test('a stored reference can be removed', async () => {
@@ -192,4 +192,24 @@ test('a CSV reference does not change which particles are shown', async () => {
 
 	expect(screen.getByLabelText(/Exclude edge particles/)).not.toBeChecked();
 	expect(page()).not.toContain('monolayer reference');
+});
+
+test('the reference is chosen in a dialog that explains it, and can be closed', async () => {
+	await show({ getSizeReference: jest.fn().mockResolvedValue(monolayerReference) });
+
+	fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await act(async () => {});
+	const dialog = screen.getByRole('dialog', { name: 'Change the reference' });
+	expect(dialog.textContent).toContain('A reference is a set of particle sizes measured another way');
+	expect(screen.getByRole('radio', { name: /From a monolayer analysis job/ })).toHaveAttribute('aria-checked', 'true');
+	expect(screen.getByRole('radio', { name: /Upload a CSV file/ })).toHaveAttribute('aria-checked', 'false');
+
+	fireEvent.keyDown(window, { key: 'Escape' });
+	expect(screen.queryByRole('dialog')).toBeNull();
+
+	fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+	await act(async () => {});
+	fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+	expect(screen.queryByRole('dialog')).toBeNull();
+	expect(lastHistogram().series).toHaveLength(2); // nothing changed
 });

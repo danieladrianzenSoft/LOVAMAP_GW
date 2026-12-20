@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FaPlus, FaSpinner } from 'react-icons/fa';
+import { FaPlus, FaSpinner, FaTimes } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { useStore } from '../../app/stores/store';
 import { ParticleDiameters, SizeReference, SizeReferenceOption, SizeReferenceToSet } from '../../app/models/particleSizes';
@@ -39,14 +39,28 @@ const describeReference = (reference: SizeReference): string =>
 		? `monolayer analysis${reference.method ? `, ${MONOLAYER_METHODS[reference.method]?.label ?? reference.method}` : ''}`
 		: 'uploaded file';
 
-/** Where the user chooses a reference: a monolayer job, or a CSV file. */
-const ReferencePicker: React.FC<{
+const MODES = {
+	monolayer: {
+		title: 'From a monolayer analysis job',
+		description: 'Particles from a 2D image of a single layer, measured here on LOVAMAP.',
+	},
+	csv: {
+		title: 'Upload a CSV file',
+		description: 'Sizes measured elsewhere, for example with a microscope tool or taken from a datasheet.',
+	},
+} as const;
+
+type Mode = keyof typeof MODES;
+
+/** A dialog where the user chooses a reference: a monolayer job, or a CSV file. */
+const ReferenceModal: React.FC<{
 	jobId: string;
+	isChange: boolean;
 	onSet: (reference: SizeReferenceToSet) => Promise<string | null>;
-	onCancel: () => void;
-}> = ({ jobId, onSet, onCancel }) => {
+	onClose: () => void;
+}> = ({ jobId, isChange, onSet, onClose }) => {
 	const { jobStore } = useStore();
-	const [from, setFrom] = useState<'monolayer' | 'csv'>('monolayer');
+	const [mode, setMode] = useState<Mode>('monolayer');
 	const [options, setOptions] = useState<SizeReferenceOption[] | null>(null);
 	const [chosen, setChosen] = useState('');
 	const [csv, setCsv] = useState<{ fileName: string; diameters: number[] } | null>(null);
@@ -63,6 +77,12 @@ const ReferencePicker: React.FC<{
 		return () => { isGone = true; };
 	}, [jobId, jobStore]);
 
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isSaving) onClose(); };
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	}, [onClose, isSaving]);
+
 	const readFile = async (file: File | undefined) => {
 		setCsv(null);
 		setError(null);
@@ -73,70 +93,109 @@ const ReferencePicker: React.FC<{
 	};
 
 	const use = async () => {
-		const reference = from === 'monolayer' ? (chosen ? { monolayerJobId: chosen } : null) : csv;
+		const reference = mode === 'monolayer' ? (chosen ? { monolayerJobId: chosen } : null) : csv;
 		if (!reference) return;
 		setIsSaving(true);
-		setError(await onSet(reference));
+		const refusal = await onSet(reference);
 		setIsSaving(false);
+		setError(refusal); // closed by the parent if it worked
 	};
 
-	const tab = (value: 'monolayer' | 'csv', label: string) => (
-		<button
-			type="button"
-			className={`px-3 py-1 text-sm rounded ${from === value ? 'bg-gray-800 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-			onClick={() => { setFrom(value); setError(null); }}
-			aria-pressed={from === value}
-		>
-			{label}
-		</button>
-	);
+	const title = isChange ? 'Change the reference' : 'Add a reference';
 
 	return (
-		<div className="mt-3 p-3 border border-gray-200 rounded-lg space-y-3" role="group" aria-label="Add a reference">
-			<div className="flex flex-wrap gap-2">
-				{tab('monolayer', 'From monolayer analysis job')}
-				{tab('csv', 'Upload CSV')}
-			</div>
-
-			{from === 'monolayer' && (
-				options === null ? <FaSpinner className="animate-spin text-gray-400" aria-label="Loading" />
-					: options.length === 0 ? (
-						<p className="text-gray-500">
-							You have no completed monolayer analysis jobs.{' '}
-							<Link to="/jobs/new/monolayer" className="underline">Measure a monolayer</Link> of the same particles first.
-						</p>
-					) : (
-						<select
-							aria-label="Monolayer analysis job"
-							className="border border-gray-300 rounded px-2 py-1 text-sm max-w-full"
-							value={chosen}
-							onChange={(e) => setChosen(e.target.value)}
-						>
-							{options.map((o) => <option key={o.id} value={o.id}>{describeOption(o)}</option>)}
-						</select>
-					)
-			)}
-
-			{from === 'csv' && (
-				<div>
-					<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="CSV file" className="text-sm"
-						onChange={(e) => readFile(e.target.files?.[0])} />
-					<p className="mt-1 text-xs text-gray-500">{CSV_HELP}</p>
-					{csv && <p className="mt-1 text-sm text-gray-700">{csv.diameters.length} diameters read from {csv.fileName}.</p>}
+		<div
+			className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-40"
+			onMouseDown={(e) => { if (e.target === e.currentTarget && !isSaving) onClose(); }}
+		>
+			<div
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="size-reference-title"
+				className="relative bg-white rounded-lg shadow-xl mx-4 p-6 w-full max-w-lg overflow-y-auto max-h-screen text-sm"
+			>
+				<div className="flex items-start justify-between gap-4 mb-3">
+					<h2 id="size-reference-title" className="text-xl font-bold text-gray-700">{title}</h2>
+					<button
+						type="button"
+						onClick={onClose}
+						disabled={isSaving}
+						className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+						aria-label="Close"
+						title="Close"
+					>
+						<FaTimes size={13} />
+					</button>
 				</div>
-			)}
 
-			{error && <p className="text-sm text-red-600">{error}</p>}
+				<p className="text-gray-600">
+					A reference is a set of particle sizes measured another way, ideally from the same batch of particles.
+					It is drawn over this segmentation's histogram, so you can see at a glance whether the sizes agree.
+					If they differ a lot, check the segmentation, for example for merged or missed particles.
+				</p>
 
-			<div className="flex gap-2">
-				<button
-					className="button-primary text-sm px-3 py-1 flex items-center gap-1"
-					onClick={use}
-					disabled={isSaving || (from === 'monolayer' ? !chosen : !csv)}
-				>
-					{isSaving && <FaSpinner className="animate-spin w-3 h-3" />} Use as reference
-				</button>
-				<button className="button-outline text-sm px-3 py-1" onClick={onCancel} disabled={isSaving}>Cancel</button>
+				<div className="mt-4 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Where the reference comes from">
+					{(Object.keys(MODES) as Mode[]).map((value) => (
+						<button
+							key={value}
+							type="button"
+							role="radio"
+							aria-checked={mode === value}
+							onClick={() => { setMode(value); setError(null); }}
+							className={`text-left p-3 rounded-lg border ${mode === value ? 'border-gray-800 ring-1 ring-gray-800 bg-gray-50' : 'border-gray-200 hover:border-gray-400'}`}
+						>
+							<div className="font-medium text-gray-800">{MODES[value].title}</div>
+							<div className="mt-1 text-xs text-gray-500">{MODES[value].description}</div>
+						</button>
+					))}
+				</div>
+
+				<div className="mt-4 min-h-[4rem]">
+					{mode === 'monolayer' && (
+						options === null ? <FaSpinner className="animate-spin text-gray-400" aria-label="Loading" />
+							: options.length === 0 ? (
+								<p className="text-gray-500">
+									You have no completed monolayer analysis jobs.{' '}
+									<Link to="/jobs/new/monolayer" className="underline">Measure a monolayer</Link> of the same particles first.
+								</p>
+							) : (
+								<label className="block">
+									<span className="block text-xs font-medium text-gray-500 mb-1">Monolayer analysis job</span>
+									<select
+										className="w-full border border-gray-300 rounded px-2 py-1"
+										value={chosen}
+										onChange={(e) => setChosen(e.target.value)}
+									>
+										{options.map((o) => <option key={o.id} value={o.id}>{describeOption(o)}</option>)}
+									</select>
+								</label>
+							)
+					)}
+
+					{mode === 'csv' && (
+						<div>
+							<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="CSV file"
+								onChange={(e) => readFile(e.target.files?.[0])} />
+							<p className="mt-1 text-xs text-gray-500">{CSV_HELP}</p>
+							{csv && <p className="mt-1 text-gray-700">{csv.diameters.length} diameters read from {csv.fileName}.</p>}
+						</div>
+					)}
+
+					{error && <p className="mt-2 text-red-600">{error}</p>}
+				</div>
+
+				<div className="mt-5 flex justify-end gap-3">
+					<button className="px-4 py-2 text-sm rounded border border-gray-300 text-gray-600 hover:bg-gray-50" onClick={onClose} disabled={isSaving}>
+						Cancel
+					</button>
+					<button
+						className="button-primary px-4 py-2 text-sm w-auto mb-0 flex items-center gap-2"
+						onClick={use}
+						disabled={isSaving || (mode === 'monolayer' ? !chosen : !csv)}
+					>
+						{isSaving && <FaSpinner className="animate-spin" size={13} />} Use as reference
+					</button>
+				</div>
 			</div>
 		</div>
 	);
@@ -152,6 +211,7 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 	// All particles by default: in shallow stacks, most or all of them touch the top or bottom
 	const [excludeEdge, setExcludeEdge] = useState(false);
 	const [isPicking, setIsPicking] = useState(false);
+	const closePicker = useCallback(() => setIsPicking(false), []);
 
 	const load = useCallback(async () => {
 		setLoadError(null);
@@ -256,14 +316,10 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 						? <Link to={`/jobs/${reference.monolayerJobId}`} className="underline">{reference.name}</Link>
 						: <span>{reference.name}</span>}
 					<span className="text-gray-500">({describeReference(reference)})</span>
-					{!isPicking && (
-						<>
-							<button className="text-link-100 hover:underline" onClick={() => setIsPicking(true)}>Change</button>
-							<button className="text-link-100 hover:underline" onClick={remove}>Remove</button>
-						</>
-					)}
+					<button className="text-link-100 hover:underline" onClick={() => setIsPicking(true)}>Change</button>
+					<button className="text-link-100 hover:underline" onClick={remove}>Remove</button>
 				</div>
-			) : !isPicking && (
+			) : (
 				<button className="button-outline text-sm px-3 py-1 flex items-center gap-1" onClick={() => setIsPicking(true)}>
 					<FaPlus className="w-3 h-3" /> Add reference
 				</button>
@@ -280,7 +336,7 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 				</p>
 			)}
 
-			{isPicking && <ReferencePicker jobId={jobId} onSet={set} onCancel={() => setIsPicking(false)} />}
+			{isPicking && <ReferenceModal jobId={jobId} isChange={!!reference} onSet={set} onClose={closePicker} />}
 		</div>
 	);
 };

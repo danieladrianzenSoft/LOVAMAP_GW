@@ -7,7 +7,7 @@
   - All particles are shown by default. A checkbox excludes those that touch the image edge, and the row says "N of M" touch one. They may be cut off and then read too small. Core flags a particle if any voxel is on one of the 6 faces of the (cropped, resized) volume, so in shallow stacks most or all particles are flagged: excluding them by default would often leave nothing to show.
   - With a **monolayer reference**, edge particles are excluded by default, so the two compare 1:1: the monolayer analysis always leaves its border particles out (its count is copied into the reference as `edgeExcludedCount` and shown), and they cannot be added back. If every 3D particle touches an edge, they stay in, since excluding them would leave none.
   - A CSV reference has no edge information and is used as given; it does not change the default.
-  - **Add reference** opens a small panel: **From monolayer analysis job** (a list of the owner's completed monolayer jobs) or **Upload CSV**. The reference is drawn as a line over the job's bars, both as shares of particles on the same bins, with each median as a dotted line, and the difference of the medians in %.
+  - **Add reference** (or **Change**) opens a dialog that explains what a reference is, with two choices: **From a monolayer analysis job** (a list of the owner's completed monolayer jobs) or **Upload a CSV file**. The reference is drawn as a line over the job's bars, both as shares of particles on the same bins, with each median as a dotted line, and the difference of the medians in %.
   - Once set, the reference can be **changed** or **removed**.
 
 ## Why a copy
