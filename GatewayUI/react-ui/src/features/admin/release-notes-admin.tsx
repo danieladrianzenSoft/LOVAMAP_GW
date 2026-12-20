@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import agent from "../../app/api/agent";
 import { ReleaseNoteAdmin, componentLabel, formatReleaseDate } from "../../app/models/releaseNote";
-import { KindLabel } from "../release-notes/release-note-entry";
+import { ChangeList } from "../release-notes/release-note-entry";
 
 /**
  * Release notes synced from LOVAMAP Core, with a switch to hide one from everyone. Core decides what
@@ -87,14 +87,7 @@ const ReleaseNotesAdmin: React.FC = () => {
 							{expanded === note.id && (
 								<div className="mt-3 text-sm text-gray-700">
 									{note.summary && <p className="mb-2">{note.summary}</p>}
-									<ul className="space-y-1">
-										{note.changes.map((c, i) => (
-											<li key={i} className="flex items-start gap-2">
-												<KindLabel kind={c.kind} />
-												<span>{c.text}{c.audience === "admins" && <span className="ml-1 text-xs text-amber-700">(admins)</span>}</span>
-											</li>
-										))}
-									</ul>
+									<ChangeList changes={note.changes} markAdmins />
 									<p className="mt-2 text-xs text-gray-400">
 										First synced {new Date(note.firstSyncedAt).toLocaleString()} · last listed by Core {new Date(note.lastSyncedAt).toLocaleString()}
 									</p>

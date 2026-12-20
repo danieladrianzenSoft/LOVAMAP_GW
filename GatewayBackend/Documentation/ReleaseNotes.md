@@ -81,10 +81,12 @@ Entries are returned in the usual `ApiResponse` wrapper:
   out like the popup. Filtered by component: LOVAMAP, Particle segmentation, Monolayer analysis, Mesh workflows,
   Platform. "Particle segmentation" covers Core's `particleSegmentation` and `biomatcha`; each note names its method
   ("Particle segmentation · Watershed" / "· Cellpose AI", from `SEGMENTATION_METHODS`, as on the segmentation form).
-  The tools' own names (BioMATCHA, Gong) are never shown. Each change has a small label for its kind. A plain link: it
+  The tools' own names (BioMATCHA, Gong) are never shown. A plain link: it
   marks nothing as seen and has no unread badge.
 - **Notifications** (bell next to the user icon, logged-in users, `features/top-navigation/notifications-dropdown.tsx`):
   the 5 latest visible entries and "See all in What's new". No unread badge: new entries are announced by the popup.
+- **Changes are grouped by kind** under small headings (`ChangeList`, used by the popup, the page and the admin page),
+  in this order: Breaking changes, Security, New, Improved, Changed, Deprecated, Fixed, then Other for a kind Core adds later.
 - **Admin page** (`/admin/release-notes`, Admin section): every entry with a "Hidden" checkbox, flags for admin-only
   entries and entries Core no longer lists, and "Sync with Core now".
 

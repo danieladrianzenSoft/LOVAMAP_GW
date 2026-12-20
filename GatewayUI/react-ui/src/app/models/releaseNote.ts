@@ -62,12 +62,30 @@ export const RELEASE_NOTE_FILTERS: { label: string; components: { key: string; m
 export const componentLabel = (key: string) =>
 	RELEASE_NOTE_COMPONENTS.find((c) => c.key === key)?.label ?? key;
 
-const KIND_LABELS: Record<string, string> = {
-	feature: 'New', improvement: 'Improved', fix: 'Fix', security: 'Security',
-	change: 'Changed', deprecation: 'Deprecated', breaking: 'Breaking',
-};
+/** The kinds of change in the order they are listed: what may need action first, fixes last. */
+const KINDS: { kind: string; label: string }[] = [
+	{ kind: 'breaking', label: 'Breaking changes' },
+	{ kind: 'security', label: 'Security' },
+	{ kind: 'feature', label: 'New' },
+	{ kind: 'improvement', label: 'Improved' },
+	{ kind: 'change', label: 'Changed' },
+	{ kind: 'deprecation', label: 'Deprecated' },
+	{ kind: 'fix', label: 'Fixed' },
+];
 
-export const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind;
+export const kindLabel = (kind: string) => KINDS.find((k) => k.kind === kind)?.label ?? 'Other';
+
+/** The changes grouped by kind, in the order above. A kind Core adds later is listed last, as "Other". */
+export const groupChanges = (changes: ReleaseNoteChange[]): { kind: string; label: string; changes: ReleaseNoteChange[] }[] => {
+	const order = (kind: string) => { const i = KINDS.findIndex((k) => k.kind === kind); return i < 0 ? KINDS.length : i; };
+	const groups = new Map<string, ReleaseNoteChange[]>();
+	for (const change of changes) {
+		const key = order(change.kind) < KINDS.length ? change.kind : 'other';
+		groups.set(key, [...(groups.get(key) ?? []), change]);
+	}
+	return Array.from(groups, ([kind, list]) => ({ kind, label: kindLabel(kind), changes: list }))
+		.sort((a, b) => order(a.kind) - order(b.kind));
+};
 
 /** "December 15, 2026", without a time zone shifting the day. */
 export const formatReleaseDate = (date: string) => {
