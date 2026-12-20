@@ -93,6 +93,11 @@ namespace Infrastructure.Helpers
 			return _http.GetAsync("info", ct);
 		}
 
+		public Task<HttpResponseMessage> GetChangelogAsync(CancellationToken ct = default)
+		{
+			return _http.GetAsync("changelog", ct);
+		}
+
 		public Task<HttpResponseMessage> SubmitLargeJobAsync(MultipartFormDataContent form, CancellationToken ct = default)
 		{
 			var http = _httpClientFactory.CreateClient(LargeUploadClient);

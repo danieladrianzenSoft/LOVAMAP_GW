@@ -13,6 +13,8 @@ namespace Infrastructure.IHelpers
 		Task<HttpResponseMessage> GetJobPreviewFileAsync(string jobId, string filename, CancellationToken ct = default);
 		Task<HttpResponseMessage> GetJobInputFileAsync(string jobId, CancellationToken ct = default);
 		Task<HttpResponseMessage> GetToolVersionsAsync(CancellationToken ct = default);
+		/// <summary>GET /changelog: the release notes of the versions deployed in this environment.</summary>
+		Task<HttpResponseMessage> GetChangelogAsync(CancellationToken ct = default);
 		/// <summary>As SubmitJobAsync, with enough time for an upload of 1 GB.</summary>
 		Task<HttpResponseMessage> SubmitLargeJobAsync(MultipartFormDataContent form, CancellationToken ct = default);
 		Task<HttpResponseMessage> GetComputeUsageAsync(string userId, CancellationToken ct = default);

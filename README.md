@@ -258,6 +258,7 @@ Scaffolds are automatically tagged with classifications (e.g., by particle shape
 | **Seed** | Storage + Standardization | Bulk descriptor computation, RDF knowledge base population |
 | **Resources** | Standardization | Expose descriptor types and tags as controlled vocabularies |
 | **Analytics** | Cross-cutting | Dashboard aggregate statistics |
+| **ReleaseNotes** | Cross-cutting | "What's new": release notes synced from Core's `GET /changelog` every 10 minutes by `ReleaseNoteSyncService`, filtered by role, shown once per user, hidden by admins ([docs](GatewayBackend/Documentation/ReleaseNotes.md)) |
 | **Auth / Users** | Cross-cutting | JWT authentication, user registration, email verification |
 | **Admin** | Cross-cutting | Batch mesh replacement, system maintenance |
 | **Health / Debug** | Cross-cutting | System health checks, admin diagnostics |

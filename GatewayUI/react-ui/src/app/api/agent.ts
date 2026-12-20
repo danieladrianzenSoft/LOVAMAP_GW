@@ -25,6 +25,7 @@ import { DashboardAnalytics } from "../models/dashboardAnalytics";
 import { JobAdminStats, UserFailureRanking } from "../models/jobAdminStats";
 import { ThumbnailResetPreview } from "../models/thumbnailResetPreview";
 import { ContentPageSummary, ContentPageDetail, ContentPageToCreate, ContentPageToUpdate, ContentSectionToCreate, ContentSectionToUpdate, ContentSection, ReorderSections, ReorderPages } from "../models/contentPage";
+import { ReleaseNote, ReleaseNoteAdmin, ReleaseNoteSyncResult } from "../models/releaseNote";
 import { DomainListItem, DomainSummary, DomainLookupItem, BatchMetadataUpdateRequest, BatchMetadataUpdateResult } from "../models/domainManager";
 
 axios.defaults.baseURL = environment.baseUrl;
@@ -485,6 +486,16 @@ const Content = {
 	reorderPages: (area: string, data: ReorderPages) => requests.put<ApiResponse<string>>(`/content/pages/reorder?area=${area}`, data),
 }
 
+const ReleaseNotes = {
+	list: () => requests.get<ApiResponse<ReleaseNote[]>>('/release-notes'),
+	unseen: () => requests.get<ApiResponse<ReleaseNote[]>>('/release-notes/unseen'),
+	markSeen: () => requests.post<ApiResponse<string>>('/release-notes/seen', {}),
+	adminList: () => requests.get<ApiResponse<ReleaseNoteAdmin[]>>('/release-notes/admin'),
+	setHidden: (id: string, hidden: boolean) =>
+		requests.put<ApiResponse<ReleaseNoteAdmin>>(`/release-notes/admin/${encodeURIComponent(id)}/hidden`, { hidden }),
+	sync: () => requests.post<ApiResponse<ReleaseNoteSyncResult>>('/release-notes/admin/sync', {}),
+}
+
 const agent = {
 	Resources,
     Seed,
@@ -497,7 +508,8 @@ const agent = {
 	RdfVisualization,
 	Analytics,
 	Admin,
-	Content
+	Content,
+	ReleaseNotes
 }
 
 export default agent;

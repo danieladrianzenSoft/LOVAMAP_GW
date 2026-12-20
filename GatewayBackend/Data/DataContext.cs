@@ -35,6 +35,7 @@ public partial class DataContext : IdentityDbContext<User, Role, string>
     public DbSet<AISearch> AISearches { get; set; }
 	public DbSet<ContentPage> ContentPages { get; set; }
 	public DbSet<ContentSection> ContentSections { get; set; }
+	public DbSet<ReleaseNote> ReleaseNotes { get; set; }
 
 	protected override void OnModelCreating(ModelBuilder builder)
 	{
@@ -451,5 +452,12 @@ public partial class DataContext : IdentityDbContext<User, Role, string>
 			.WithOne(s => s.ContentPage)
 			.HasForeignKey(s => s.ContentPageId)
 			.OnDelete(DeleteBehavior.Cascade);
+
+		// ReleaseNote: Core's id is the key
+		builder.Entity<ReleaseNote>(e =>
+		{
+			e.HasKey(r => r.Id);
+			e.Property(r => r.Changes).HasColumnType("jsonb");
+		});
 	}
 }

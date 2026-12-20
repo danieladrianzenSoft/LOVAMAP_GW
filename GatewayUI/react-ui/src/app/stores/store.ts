@@ -12,6 +12,7 @@ import BulkUploadStore from "./bulkUploadStore";
 import DashboardStore from "./dashboardStore";
 import ContentStore from "./contentStore";
 import JobAdminStatsStore from "./jobAdminStatsStore";
+import ReleaseNoteStore from "./releaseNoteStore";
 
 interface Store {
 	commonStore: CommonStore,
@@ -26,7 +27,8 @@ interface Store {
 	bulkUploadStore: BulkUploadStore,
 	dashboardStore: DashboardStore,
 	contentStore: ContentStore,
-	jobAdminStatsStore: JobAdminStatsStore
+	jobAdminStatsStore: JobAdminStatsStore,
+	releaseNoteStore: ReleaseNoteStore
 }
 
 export const store: Store = {
@@ -42,7 +44,8 @@ export const store: Store = {
 	bulkUploadStore: new BulkUploadStore(),
 	dashboardStore: new DashboardStore(),
 	contentStore: new ContentStore(),
-	jobAdminStatsStore: new JobAdminStatsStore()
+	jobAdminStatsStore: new JobAdminStatsStore(),
+	releaseNoteStore: new ReleaseNoteStore()
 }
 
 export const StoreContext = createContext(store);

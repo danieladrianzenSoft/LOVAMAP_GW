@@ -47,6 +47,8 @@ namespace Services.Services
                 UserName = dto.Email,
                 Email = dto.Email
             };
+            // New accounts start caught up, so they don't get every older release note
+            user.ReleaseNotesSeenAt = user.CreatedAt;
 
             return user;
         }

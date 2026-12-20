@@ -198,6 +198,7 @@ builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
 builder.Services.AddScoped<IJobAdminStatsService, JobAdminStatsService>();
 builder.Services.AddScoped<IDescriptorValueGenerator, ParticleAspectRatioGenerator>();
 builder.Services.AddScoped<IContentService, ContentService>();
+builder.Services.AddScoped<IReleaseNoteService, ReleaseNoteService>();
 builder.Services.AddScoped<ISeedingService, SeedingService>();
 builder.Services.AddScoped<SeedingService>();
 
@@ -205,6 +206,7 @@ builder.Services.AddScoped<SeedingService>();
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<JobStatusPollingService>();
 builder.Services.AddHostedService<MeshTransferWorker>();
+builder.Services.AddHostedService<ReleaseNoteSyncService>();
 
 // Other services
 builder.Services.AddHttpClient();

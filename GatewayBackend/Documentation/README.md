@@ -18,6 +18,7 @@ Developer and architecture docs for the LOVAMAP Gateway.
 | [Batch Mesh Replace](BatchMeshReplace.md) | Admin utility to batch-replace scaffold mesh files (.glb) and metadata |
 | [Persist Job Results](PersistJobResultsToDB.md) | Plan for persisting computed descriptors to the database on job upload |
 | [Particle Sizes](ParticleSizes.md) | Histograms of particle sizes, and a reference (monolayer job or CSV) drawn over a segmentation's |
+| [Release Notes](ReleaseNotes.md) | "What's new": release notes synced from Core's GET /changelog, who sees them, shown once per user |
 
 ## Reference Data
 

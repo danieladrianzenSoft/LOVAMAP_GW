@@ -76,6 +76,8 @@ public sealed class GatewayFixture : IAsyncLifetime
                 ["OpenAIApiKey"] = "fake",
                 ["Biomatcha__SubmitTimeoutSeconds"] = $"{SubmitTimeoutSeconds}",
                 ["Biomatcha__UnclearGraceSeconds"] = "5",
+                // Tests sync release notes when they choose, with POST api/release-notes/admin/sync
+                ["ReleaseNotes__SyncIntervalMinutes"] = "1440",
                 ["Fuseki__BaseUrl"] = nowhere,
                 ["Fuseki__Dataset"] = "none",
                 ["CloudinarySettings__CloudName"] = "none",

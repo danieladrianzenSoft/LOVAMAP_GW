@@ -46,6 +46,9 @@ import ContentEditorList from '../../features/admin/content-editor-list';
 import ContentEditor from '../../features/admin/content-editor';
 import DescriptorTypeEditor from '../../features/admin/descriptor-type-editor';
 import DomainManagerPage from '../../features/admin/domain-manager/domain-manager-page';
+import ReleaseNotesAdmin from '../../features/admin/release-notes-admin';
+import ReleaseNotesModal from '../../features/release-notes/release-notes-modal';
+import WhatsNew from '../../features/release-notes/whats-new';
 
 const App: React.FC = () => {
   const { commonStore, userStore } = useStore();
@@ -77,6 +80,7 @@ const App: React.FC = () => {
           },
         }}
       />
+      <ReleaseNotesModal />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -122,6 +126,7 @@ const MainLayout: React.FC = observer(() => {
             <Route path="/data/:scaffoldGroupId" element={<ExploreData />} />
             <Route path="/descriptor-calculator" element={<DescriptorCalculator />} />
             <Route path="/publications" element={<Publications />} />
+            <Route path="/whats-new" element={<WhatsNew />} />
             <Route path="/publications/:publicationId/data" element={<PublicationData />} />
             <Route path="/download" element={<ProtectedRoute element={<CreateExperiments />} />} />
             <Route path="/experiments" element={<RedirectToDownload />} />
@@ -138,6 +143,7 @@ const MainLayout: React.FC = observer(() => {
             <Route path="/admin/content/:slug" element={<ProtectedRoute requiredRole="administrator" element={<ContentEditor />} />}/>
             <Route path="/admin/descriptors" element={<ProtectedRoute requiredRole="administrator" element={<DescriptorTypeEditor />} />}/>
             <Route path="/admin/domain-manager" element={<ProtectedRoute requiredRole="administrator" element={<DomainManagerPage />} />}/>
+            <Route path="/admin/release-notes" element={<ProtectedRoute requiredRole="administrator" element={<ReleaseNotesAdmin />} />}/>
             {/* RDF Explorer — moved to KnowledgeBase UI */}
             {/* <Route path="/rdf-explorer" element={<ProtectedRoute requiredRole="administrator" element={<RdfExplorer />} />}/> */}
             <Route path="/settings" element={<ProtectedRoute element={<SettingsScreen />} />}/>

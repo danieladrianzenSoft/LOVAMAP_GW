@@ -41,6 +41,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
 			{ label: 'Tutorials', to: '/tutorials', matchPaths: ['/tutorials/*'] },
 			{ label: 'Dev Docs', to: '/documentation' },
 			{ label: 'Publications', to: '/publications' },
+			{ label: "What's new", to: '/whats-new' },
 		],
 	},
 	{
@@ -51,6 +52,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
 			{ label: 'Dashboard', to: '/dashboard' },
 			{ label: 'Content', to: '/admin/content', matchPaths: ['/admin/content/*'] },
 			{ label: 'Descriptors', to: '/admin/descriptors' },
+			{ label: 'Release notes', to: '/admin/release-notes' },
 			{ label: 'Utilities', to: '/admin' },
 		],
 	},

@@ -54,6 +54,11 @@ public sealed class FakeCore : IAsyncDisposable
     /// <summary>GET /info answers with an error.</summary>
     public bool IsInfoDown { get; set; }
 
+    /// <summary>What GET /changelog returns: { "deployed": {...}, "entries": [...] }.</summary>
+    public JsonObject Changelog { get; set; } = new() { ["entries"] = new JsonArray() };
+    /// <summary>Replaces the answer to GET /changelog, such as an error.</summary>
+    public IResult? ChangelogAnswer { get; set; }
+
     /// <summary>What the fake OpenAI answers, by search text. Any other search gets an error.</summary>
     public ConcurrentDictionary<string, string?> ModelAnswers { get; } = new();
 
@@ -70,8 +75,8 @@ public sealed class FakeCore : IAsyncDisposable
     public static IResult Error(int status, string code, string message) =>
         Results.Json(new { error = code, message }, statusCode: status);
 
-    public void Reset() => (BeforeAccept, BeforeAnswer, OnCancel, Info, MonolayerVersion, IsInfoDown) =
-        (null, null, null, new() { ["modalConfigured"] = true }, "0.2.0", false);
+    public void Reset() => (BeforeAccept, BeforeAnswer, OnCancel, Info, MonolayerVersion, IsInfoDown, Changelog, ChangelogAnswer) =
+        (null, null, null, new() { ["modalConfigured"] = true }, "0.2.0", false, new() { ["entries"] = new JsonArray() }, null);
 
     public IEnumerable<Submission> SubmissionsOf(string jobId) => Submissions.Where(s => s.JobId == jobId);
 
@@ -137,6 +142,8 @@ public sealed class FakeCore : IAsyncDisposable
             ["lovamap"] = "v1.0.0", ["segmentationWorkflows"] = "0.0.25", ["particleSegmentation"] = "0.0.6",
             ["monolayerAnalysis"] = MonolayerVersion, ["biomatcha"] = Info.DeepClone(),
         }.ToJsonString(), "application/json"));
+
+        _app.MapGet("/changelog", () => ChangelogAnswer ?? Results.Text(Changelog.ToJsonString(), "application/json"));
 
         _app.MapGet("/users/me/compute-usage", (string endUserId) =>
         {
