@@ -9,14 +9,13 @@ import {
 	describeSizesError, formatMedianDifference, parseDiametersCsv, selectDiameters, summarize,
 } from '../../app/helpers/particleSizes';
 import { MONOLAYER_METHODS } from '../../app/helpers/monolayer';
+import { SIZE_COLORS } from '../../app/utils/plot-colors';
 import ParticleSizeHistogram, { HistogramSeries } from './particle-size-histogram';
 import { DropArea, FileLine } from './job-form-parts';
 
 const CSV_FILES = { 'text/csv': ['.csv'], 'text/tab-separated-values': ['.tsv'], 'text/plain': ['.txt'] };
 
-const JOB_COLOR = '#2563EB';
-const REFERENCE_COLOR = '#EA580C';
-const SOURCE_COLOR = '#059669';
+const { job: JOB_COLOR, reference: REFERENCE_COLOR, source: SOURCE_COLOR } = SIZE_COLORS;
 
 /** The 3D jobs with a Particle sizes row. A LOVAMAP job may have been made from a segmentation. */
 export type SizesJobKind = 'segmentation' | 'lovamap';

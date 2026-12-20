@@ -8,6 +8,7 @@ import { getMonolayerCitation } from '../../app/helpers/citations';
 import CitationText from './citation-text';
 import FullSizeImage, { createPngUrl } from './full-size-image';
 import ParticleSizeHistogram from './particle-size-histogram';
+import { SIZE_COLORS } from '../../app/utils/plot-colors';
 import { getResultFileName } from '../../app/helpers/segmentationMethods';
 
 const INPUT = 'input.png';
@@ -165,7 +166,7 @@ const MonolayerResults: React.FC<Props> = ({ job, saveBlob }) => {
 			{diameters.length > 0 && (
 				<Section label="Distribution">
 					<div className="max-w-2xl">
-						<ParticleSizeHistogram series={[{ name: 'Particles', values: diameters, color: '#6B7280', style: 'bars' }]} unit={isPixelSizeUnknown ? 'px' : 'µm'} />
+						<ParticleSizeHistogram series={[{ name: 'Particles', values: diameters, color: SIZE_COLORS.job, style: 'bars' }]} unit={isPixelSizeUnknown ? 'px' : 'µm'} />
 					</div>
 				</Section>
 			)}
