@@ -14,7 +14,7 @@ import ParticleSizeHistogram, { HistogramSeries } from './particle-size-histogra
 const JOB_COLOR = '#2563EB';
 const REFERENCE_COLOR = '#EA580C';
 
-const EDGE_HELP = 'They may be cut off, and then read too small.';
+const EDGE_HELP = 'They may be cut off, and then read too small. A monolayer analysis leaves such particles out too.';
 
 type ServerError = { message?: string; errorCode?: string } | null | undefined;
 
@@ -142,7 +142,8 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 	const [reference, setReference] = useState<SizeReference | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
-	const [includeEdge, setIncludeEdge] = useState(false);
+	// All particles by default: in shallow stacks, most or all of them touch the top or bottom
+	const [excludeEdge, setExcludeEdge] = useState(false);
 	const [isPicking, setIsPicking] = useState(false);
 
 	const load = useCallback(async () => {
@@ -195,7 +196,7 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 	}
 	if (diameters.particles.length === 0) return <p className="text-gray-500">No particles were found.</p>;
 
-	const values = selectDiameters(diameters, includeEdge);
+	const values = selectDiameters(diameters, !excludeEdge);
 	const own = summarize(values);
 	const theirs = reference ? summarize(reference.diameters) : null;
 	const series: HistogramSeries[] = [{ name: 'This segmentation', values, color: JOB_COLOR, style: 'bars' }];
@@ -205,9 +206,9 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 		<div className="space-y-2">
 			{diameters.touchingEdgeCount > 0 && (
 				<label className="flex items-center gap-2">
-					<input type="checkbox" checked={includeEdge} onChange={(e) => setIncludeEdge(e.target.checked)} />
+					<input type="checkbox" checked={excludeEdge} onChange={(e) => setExcludeEdge(e.target.checked)} />
 					<span>
-						Include particles at the image edge{' '}
+						Exclude particles at the image edge{' '}
 						<span className="text-gray-500">({diameters.touchingEdgeCount} of {diameters.particleCount}. {EDGE_HELP})</span>
 					</span>
 				</label>
@@ -215,7 +216,7 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 
 			{values.length > 0
 				? <ParticleSizeHistogram series={series} unit="µm" asShares={!!reference} />
-				: <p className="text-gray-500">All particles touch the image edge. Include them to see their sizes.</p>}
+				: <p className="text-gray-500">All particles touch the image edge, so none are left.</p>}
 
 			<div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
 				{own && <div><span className="text-gray-500">Median:</span> {formatSize(own.median)} <span className="text-gray-500">({own.count} particles)</span></div>}
@@ -250,6 +251,10 @@ const SegmentationParticleSizes: React.FC<{ jobId: string }> = ({ jobId }) => {
 				<button className="button-outline text-sm px-3 py-1 flex items-center gap-1" onClick={() => setIsPicking(true)}>
 					<FaPlus className="w-3 h-3" /> Add reference
 				</button>
+			)}
+
+			{reference?.source === 'csv' && (
+				<p className="text-xs text-gray-500">The uploaded sizes are used as given: the file says nothing about particles at the image edge.</p>
 			)}
 
 			{reference?.source === 'monolayer' && reference.diameterDefinition && (

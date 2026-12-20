@@ -49,19 +49,20 @@ const show = async (store: Record<string, jest.Mock>) => {
 
 beforeEach(() => mockHistogram.mockClear());
 
-test('the histogram is shown by default, without the particles at the image edge', async () => {
+test('the histogram shows all particles by default, and the ones at the image edge can be excluded', async () => {
 	await show({});
 
 	const { series, asShares, unit } = lastHistogram();
 	expect(series).toHaveLength(1);
-	expect(series[0].values).toHaveLength(30);
+	expect(series[0].values).toHaveLength(40);
 	expect([asShares, unit]).toEqual([false, 'µm']);
 	expect(page()).toContain('(10 of 40.');
-	expect(page()).toContain('Median: 124.5 µm (30 particles)');
+	expect(page()).toContain('Median: 119.5 µm (40 particles)');
 	expect(screen.getByRole('button', { name: /Add reference/ })).toBeInTheDocument();
 
-	fireEvent.click(screen.getByLabelText(/Include particles at the image edge/));
-	expect(lastHistogram().series[0].values).toHaveLength(40);
+	fireEvent.click(screen.getByLabelText(/Exclude particles at the image edge/));
+	expect(lastHistogram().series[0].values).toHaveLength(30);
+	expect(page()).toContain('Median: 124.5 µm (30 particles)');
 });
 
 test('a monolayer job can be added as the reference', async () => {
@@ -76,7 +77,7 @@ test('a monolayer job can be added as the reference', async () => {
 	const { series, asShares } = lastHistogram();
 	expect(series.map((s: { name: string }) => s.name)).toEqual(['This segmentation', 'Reference: layer.tif']);
 	expect(asShares).toBe(true);
-	expect(page()).toContain('Reference median: 119.5 µm (40 particles) · this segmentation +4%');
+	expect(page()).toContain('Reference median: 119.5 µm (40 particles) · this segmentation ±0%');
 	expect(screen.getByRole('link', { name: 'layer.tif' })).toHaveAttribute('href', `/jobs/${MONOLAYER_ID}`);
 	expect(page()).toContain('Small differences are normal');
 	expect(screen.queryByRole('group', { name: 'Add a reference' })).toBeNull();
@@ -96,6 +97,7 @@ test('a CSV can be uploaded as the reference', async () => {
 
 	expect(jobStore.setSizeReference).toHaveBeenCalledWith(JOB_ID, { fileName: 'sizes.csv', diameters: [101.5, 99] });
 	expect(page()).toContain('sizes.csv(uploaded file)');
+	expect(page()).toContain('The uploaded sizes are used as given');
 });
 
 test('a CSV that cannot be read says why and cannot be used', async () => {
