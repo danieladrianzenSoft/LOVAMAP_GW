@@ -30,10 +30,11 @@ const errorMessageOf = (error: unknown): string | null =>
 const formatSize = (value: number) => `${value.toFixed(1)} µm`;
 
 const describeCandidate = (job: JobDetailed): string => {
-	const method = SEGMENTATION_METHODS[job.segmentationMethod ?? 'gong'].label;
-	const date = new Date(job.submittedAt).toLocaleDateString();
-	const status = job.status === 'Completed' ? '' : ` (${job.status.toLowerCase()})`;
-	return `${job.fileName ?? job.id.slice(0, 8)} · ${method} · ${date}${status}`;
+	const method = SEGMENTATION_METHODS[job.segmentationMethod ?? 'gong']?.label ?? 'Segmentation';
+	const submitted = new Date(job.submittedAt);
+	const date = Number.isNaN(submitted.getTime()) ? '' : ` · ${submitted.toLocaleDateString()}`;
+	const status = !job.status || job.status === 'Completed' ? '' : ` (${job.status.toLowerCase()})`;
+	return `${job.fileName ?? job.id.slice(0, 8)} · ${method}${date}${status}`;
 };
 
 /** A series as it is drawn: which particles are plotted, and what they give. */
@@ -74,8 +75,9 @@ const ParticleSizeComparison: React.FC<Props> = ({ job, outlinesUrl, warnings = 
 				jobStore.getComparisonCandidates(job.id),
 			]);
 			setComparison(found);
-			setCandidates(linkable);
-			setChosen((current) => (linkable.some((c) => c.id === current) ? current : linkable[0]?.id ?? ''));
+			const list = Array.isArray(linkable) ? linkable : [];
+			setCandidates(list);
+			setChosen((current) => (list.some((c) => c.id === current) ? current : list[0]?.id ?? ''));
 		} catch (error) {
 			setLoadError(errorMessageOf(error) ?? 'The comparison could not be loaded.');
 		} finally {
@@ -390,7 +392,7 @@ const ParticleSizeComparison: React.FC<Props> = ({ job, outlinesUrl, warnings = 
 						<p className="text-xs text-gray-500">
 							The diameters are not defined the same way: 3D diameters come from a particle's volume (equivalent sphere),
 							monolayer diameters from its outline ({Array.from(definitions).filter((d) => d !== 'equivalentSphere')
-								.map((d) => DIAMETER_DEFINITIONS[d].label.toLowerCase()).join(', ')}). Small differences are normal even if
+								.map((d) => (DIAMETER_DEFINITIONS[d]?.label ?? d).toLowerCase()).join(', ')}). Small differences are normal even if
 							both segmentations are perfect. Squashed or irregular particles differ most.
 						</p>
 					)}
@@ -400,7 +402,32 @@ const ParticleSizeComparison: React.FC<Props> = ({ job, outlinesUrl, warnings = 
 	);
 };
 
-export default ParticleSizeComparison;
+/**
+ * Whatever goes wrong in the comparison stays in its section: the rest of the monolayer page keeps working.
+ */
+class ComparisonBoundary extends React.Component<{ children: React.ReactNode }, { hasFailed: boolean }> {
+	state = { hasFailed: false };
+
+	static getDerivedStateFromError() {
+		return { hasFailed: true };
+	}
+
+	componentDidCatch(error: unknown) {
+		console.error('The particle size comparison failed:', error);
+	}
+
+	render() {
+		return this.state.hasFailed
+			? <p className="text-gray-500">The comparison could not be shown. Please reload the page.</p>
+			: this.props.children;
+	}
+}
+
+const SafeParticleSizeComparison: React.FC<Props> = (props) => (
+	<ComparisonBoundary><ParticleSizeComparison {...props} /></ComparisonBoundary>
+);
+
+export default SafeParticleSizeComparison;
 
 /** On a segmentation's page: the monolayers it is compared with, which is where the comparison is shown. */
 export const LinkedMonolayers: React.FC<{ jobId: string }> = ({ jobId }) => {
@@ -410,7 +437,7 @@ export const LinkedMonolayers: React.FC<{ jobId: string }> = ({ jobId }) => {
 	useEffect(() => {
 		let isGone = false;
 		jobStore.getComparisonLinks(jobId)
-			.then((found) => { if (!isGone) setLinks(found.filter((l) => l.segmentationJob.id === jobId)); })
+			.then((found) => { if (!isGone) setLinks((Array.isArray(found) ? found : []).filter((l) => l?.segmentationJob?.id === jobId)); })
 			.catch(() => { if (!isGone) setLinks([]); });
 		return () => { isGone = true; };
 	}, [jobId, jobStore]);

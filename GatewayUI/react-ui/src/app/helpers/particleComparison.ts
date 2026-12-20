@@ -1,4 +1,4 @@
-import { DiameterDefinition, ParticleDiameters, ParticleSeries } from '../models/particleComparison';
+import { DiameterDefinition, ParticleComparison, ParticleDiameters, ParticleSeries } from '../models/particleComparison';
 import { MONOLAYER_METHODS } from './monolayer';
 import { SEGMENTATION_METHODS } from './segmentationMethods';
 
@@ -14,8 +14,8 @@ export const DIAMETER_DEFINITIONS: Record<DiameterDefinition, { label: string; h
 /** "3D Watershed" or "2D Cellpose AI": the method alone is not enough, Cellpose AI exists in both. */
 export const describeSeriesKind = (series: ParticleSeries): string => {
 	const { job } = series;
-	if (job.jobType === 'MonolayerAnalysis') return `2D ${MONOLAYER_METHODS[job.monolayerMethod ?? 'cellpose'].label}`;
-	return `3D ${SEGMENTATION_METHODS[job.segmentationMethod ?? 'gong'].label}`;
+	if (job.jobType === 'MonolayerAnalysis') return `2D ${MONOLAYER_METHODS[job.monolayerMethod ?? 'cellpose']?.label ?? 'monolayer'}`;
+	return `3D ${SEGMENTATION_METHODS[job.segmentationMethod ?? 'gong']?.label ?? 'segmentation'}`;
 };
 
 export const describeSeriesName = (series: ParticleSeries): string =>
@@ -131,3 +131,58 @@ export const describeReliability = (plotted: number, total: number, includeEdge:
 	}
 	return null;
 };
+
+const UNEXPECTED_ANSWER =
+	'The server sent an unexpected answer. If the gateway was just updated, restart it and reload the page.';
+
+const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null;
+
+const isJob = (value: unknown): boolean => isObject(value) && typeof value.id === 'string';
+
+/** Usable diameters: a list of particles with a number each. Anything else is treated as unreadable. */
+const readDiameters = (value: unknown): ParticleDiameters | null => {
+	if (!isObject(value) || !Array.isArray(value.particles)) return null;
+	const particles = value.particles
+		.filter((p: unknown) => isObject(p) && typeof p.diameter === 'number' && Number.isFinite(p.diameter))
+		.map((p: Record<string, any>) => ({ diameter: p.diameter as number, touchesEdge: p.touchesEdge === true }));
+	const count = (key: string, fallback: number) =>
+		typeof value[key] === 'number' && Number.isFinite(value[key]) ? value[key] as number : fallback;
+	return {
+		...(value as ParticleDiameters),
+		unit: value.unit === 'px' ? 'px' : 'um',
+		particles,
+		particleCount: count('particleCount', particles.length),
+		touchingEdgeCount: count('touchingEdgeCount', particles.filter((p: { touchesEdge: boolean }) => p.touchesEdge).length),
+		edgeExcludedCount: count('edgeExcludedCount', 0),
+	};
+};
+
+/**
+ * Checks the server's answer to particle-comparison, so that an unexpected one gives a message instead of a
+ * crash. Throws { message } like the server's errors if it is not a comparison at all. A series whose
+ * diameters cannot be read becomes one with an error, and does not hide the others.
+ */
+export const readComparison = (value: unknown): ParticleComparison => {
+	if (!isObject(value) || !Array.isArray(value.series) || value.series.length === 0 || !isJob(value.series[0]?.job)) {
+		throw { message: UNEXPECTED_ANSWER };
+	}
+	const series: ParticleSeries[] = value.series.filter((s: unknown) => isObject(s) && isJob(s.job)).map((s: Record<string, any>) => {
+		const diameters = readDiameters(s.diameters);
+		const hasError = typeof s.errorCode === 'string' || !diameters;
+		return {
+			job: s.job,
+			linkedAt: typeof s.linkedAt === 'string' ? s.linkedAt : null,
+			diameters: hasError ? null : diameters,
+			errorCode: hasError ? (typeof s.errorCode === 'string' ? s.errorCode : 'unreadable_result') : null,
+			errorMessage: typeof s.errorMessage === 'string' ? s.errorMessage : null,
+		};
+	});
+	return { monolayerJobId: String(value.monolayerJobId ?? series[0].job.id), series };
+};
+
+/** A list from the server, keeping only the items that look right. Anything that is not a list gives []. */
+export const readList = <T>(value: unknown, isValid: (item: any) => boolean): T[] =>
+	Array.isArray(value) ? value.filter((item) => isObject(item) && isValid(item)) as T[] : [];
+
+export const isValidJob = (item: any): boolean => isJob(item);
+export const isValidLink = (item: any): boolean => isJob(item.monolayerJob) && isJob(item.segmentationJob);

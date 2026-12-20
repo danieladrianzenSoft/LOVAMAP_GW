@@ -172,3 +172,36 @@ test('a segmentation page links to the monolayers it is compared with', async ()
 
 	expect(screen.getByRole('link', { name: 'layer.tif' })).toHaveAttribute('href', `/jobs/${MONOLAYER_ID}`);
 });
+
+test('candidates that are not a list do not crash the page', async () => {
+	await show(standard(), undefined as unknown as JobDetailed[]);
+
+	expect(page()).toContain('All your 3D segmentations are linked.');
+	expect(lastPlot().data).toHaveLength(2);
+});
+
+test('a comparison that cannot be loaded says so, and can be tried again', async () => {
+	const jobStore = {
+		getParticleComparison: jest.fn().mockRejectedValue({ message: 'The server sent an unexpected answer.' }),
+		getComparisonCandidates: jest.fn().mockResolvedValue([]),
+	};
+	(useStore as jest.Mock).mockReturnValue({ jobStore });
+	await act(async () => {
+		render(<MemoryRouter><ParticleSizeComparison job={monolayerJob} /></MemoryRouter>);
+	});
+
+	expect(page()).toContain('The server sent an unexpected answer.');
+	await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+	expect(jobStore.getParticleComparison).toHaveBeenCalledTimes(2);
+});
+
+test('an error inside the comparison stays in its section', async () => {
+	jest.spyOn(console, 'error').mockImplementation(() => {});
+	const comparison = standard();
+	(comparison.series[1].diameters as unknown as { particles: null }).particles = null; // throws while drawing
+
+	await show(comparison);
+
+	expect(page()).toContain('The comparison could not be shown.');
+	(console.error as jest.Mock).mockRestore();
+});

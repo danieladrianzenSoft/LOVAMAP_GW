@@ -4,6 +4,7 @@ import agent from "../api/agent";
 import { BiomatchaJob, GpuUsage, Job, JobDetailed, JobForList, JobOutput, LovamapFromSourceJob, MeshJob, MonolayerJob, Pagination, SaveLovamapResultRequest, SegmentationJob, ToolVersions } from "../models/job";
 import { store } from "./store";
 import { ParticleComparison, ParticleComparisonLink } from "../models/particleComparison";
+import { isValidJob, isValidLink, readComparison, readList } from "../helpers/particleComparison";
 import environment from "../environments/environment";
 import { formatResetDate, isBiomatchaAvailable } from "../helpers/segmentationMethods";
 
@@ -349,16 +350,32 @@ export default class JobStore {
 		}
 	}
 
-	// Particle size comparison of a monolayer with 3D segmentations. These throw the server's ApiResponse on errors.
+	// Particle size comparison of a monolayer with 3D segmentations. The answers are checked, because an
+	// unexpected one (such as the page that an older gateway sends for an unknown route) must not crash the page.
 
+	/** Throws { message } if it cannot be loaded. */
 	getParticleComparison = async (jobId: string): Promise<ParticleComparison> =>
-		(await agent.Jobs.getParticleComparison(jobId)).data;
+		readComparison((await agent.Jobs.getParticleComparison(jobId))?.data);
 
-	getComparisonLinks = async (jobId: string): Promise<ParticleComparisonLink[]> =>
-		(await agent.Jobs.getComparisonLinks(jobId)).data;
+	/** [] if they cannot be loaded: they are only extra information. */
+	getComparisonLinks = async (jobId: string): Promise<ParticleComparisonLink[]> => {
+		try {
+			return readList<ParticleComparisonLink>((await agent.Jobs.getComparisonLinks(jobId))?.data, isValidLink);
+		} catch (error) {
+			console.error('Error fetching comparison links:', error);
+			return [];
+		}
+	}
 
-	getComparisonCandidates = async (jobId: string): Promise<JobDetailed[]> =>
-		(await agent.Jobs.getComparisonCandidates(jobId)).data;
+	/** [] if they cannot be loaded, so that the comparison can still be shown. */
+	getComparisonCandidates = async (jobId: string): Promise<JobDetailed[]> => {
+		try {
+			return readList<JobDetailed>((await agent.Jobs.getComparisonCandidates(jobId))?.data, isValidJob);
+		} catch (error) {
+			console.error('Error fetching comparison candidates:', error);
+			return [];
+		}
+	}
 
 	linkForComparison = async (monolayerJobId: string, segmentationJobId: string): Promise<void> => {
 		await agent.Jobs.linkForComparison(monolayerJobId, segmentationJobId);
