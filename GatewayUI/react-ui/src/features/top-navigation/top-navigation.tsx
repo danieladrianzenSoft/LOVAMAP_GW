@@ -163,10 +163,10 @@ const TopNavigation: React.FC = () => {
 const UserCircle: React.FC = () => {
 
 	return (
-		<>
+		<div className="flex items-center gap-2">
 			<NotificationsDropdown/>
 			<UserDropdown/>
-		</>
+		</div>
 	)
 }
 
