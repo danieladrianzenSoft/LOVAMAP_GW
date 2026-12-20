@@ -286,7 +286,7 @@ const JobParticleSizes: React.FC<Props> = ({ jobId, kind, sourceJobId }) => {
 		} catch (error) {
 			const { message, errorCode, statusCode } = (error as ServerError & { statusCode?: number }) ?? {};
 			setSourceError(statusCode === 404 && !errorCode
-				? 'The source segmentation is no longer available.'
+				? 'The source 3D particle segmentation job is no longer available.'
 				: describeSizesError(errorCode, message));
 		} finally {
 			setIsLoadingSource(false);
@@ -370,7 +370,7 @@ const JobParticleSizes: React.FC<Props> = ({ jobId, kind, sourceJobId }) => {
 						<input type="checkbox" checked={showSource} onChange={(e) => toggleSource(e.target.checked)} />
 						<span>
 							Compare with the{' '}
-							<Link to={`/jobs/${sourceJobId}`} className="underline">source segmentation</Link>
+							<Link to={`/jobs/${sourceJobId}`} className="underline">source 3D particle segmentation job</Link>
 						</span>
 						{isLoadingSource && <FaSpinner className="animate-spin text-gray-400" aria-label="Loading" />}
 					</label>

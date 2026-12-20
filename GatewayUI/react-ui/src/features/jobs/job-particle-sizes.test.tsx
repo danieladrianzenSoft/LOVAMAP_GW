@@ -305,6 +305,6 @@ test('a deleted source segmentation is said to be gone', async () => {
 
 	await act(async () => { fireEvent.click(screen.getByLabelText(/Compare with the/)); });
 
-	expect(page()).toContain('The source segmentation is no longer available.');
+	expect(page()).toContain('The source 3D particle segmentation job is no longer available.');
 	expect(lastHistogram().series).toHaveLength(1);
 });
