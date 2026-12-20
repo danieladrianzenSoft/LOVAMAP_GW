@@ -79,8 +79,8 @@ Entries are returned in the usual `ApiResponse` wrapper:
   Logged-out visitors get no popup.
 - **"What's new" page** (`/whats-new`, Learn section of the sidebar): every visible entry, newest first, in a card laid
   out like the popup. Filtered by component: LOVAMAP, Particle segmentation, Monolayer analysis, Mesh workflows,
-  Platform. "Particle segmentation" covers Core's `particleSegmentation` and `biomatcha` and can be narrowed to one
-  method; the method names come from `SEGMENTATION_METHODS` ("Watershed", "Cellpose AI"), as on the segmentation form.
+  Platform. "Particle segmentation" covers Core's `particleSegmentation` and `biomatcha`; each note names its method
+  ("Particle segmentation · Watershed" / "· Cellpose AI", from `SEGMENTATION_METHODS`, as on the segmentation form).
   The tools' own names (BioMATCHA, Gong) are never shown. Each change has a small label for its kind. A plain link: it
   marks nothing as seen and has no unread badge.
 - **Notifications** (bell next to the user icon, logged-in users, `features/top-navigation/notifications-dropdown.tsx`):

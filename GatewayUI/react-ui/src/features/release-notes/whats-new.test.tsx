@@ -30,22 +30,15 @@ test('all visible notes are listed newest first, with the kind of each change', 
 	expect(screen.getByRole('article', { name: 'Watershed 0.0.15' })).toHaveTextContent('Security');
 });
 
-test('both segmentation tools are one "Particle segmentation" filter, which can be narrowed to a method', () => {
+test('both segmentation tools are one "Particle segmentation" filter, and each note names its method', () => {
 	click('Particle segmentation');
 	expect(titles()).toEqual(['Watershed 0.0.15', 'Cellpose 0.2.0']);
-
-	click('Cellpose AI');
-	expect(titles()).toEqual(['Cellpose 0.2.0']);
 	expect(screen.getByRole('article', { name: 'Cellpose 0.2.0' })).toHaveTextContent('Particle segmentation · Cellpose AI');
-	click('Watershed');
-	expect(titles()).toEqual(['Watershed 0.0.15']);
-	click('Both methods');
-	expect(titles()).toHaveLength(2);
+	expect(screen.getByRole('article', { name: 'Watershed 0.0.15' })).toHaveTextContent('Particle segmentation · Watershed');
 
 	click('Mesh workflows');
 	expect(titles()).toEqual([]);
 	expect(screen.getByText(/No release notes for this component yet/)).toBeInTheDocument();
-	expect(screen.queryByRole('button', { name: 'Watershed' })).not.toBeInTheDocument();
 	click('All');
 	expect(titles()).toHaveLength(4);
 });
