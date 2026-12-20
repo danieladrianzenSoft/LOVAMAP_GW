@@ -1,5 +1,5 @@
 import {
-	binCounts, binShares, formatMedianDifference, niceStep, parseDiametersCsv, quantile, readDiameters, readOptions, readReference,
+	EXAMPLE_CSV, binCounts, binShares, formatMedianDifference, niceStep, parseDiametersCsv, quantile, readDiameters, readOptions, readReference,
 	selectDiameters, sharedBinEdges, summarize,
 } from './particleSizes';
 import { ParticleDiameters } from '../models/particleSizes';
@@ -55,6 +55,11 @@ test('the median difference has a sign', () => {
 });
 
 describe('reading a CSV of diameters', () => {
+	test('the example that users can download is read as 10 diameters', () => {
+		const result = parseDiametersCsv(EXAMPLE_CSV);
+		expect('diameters' in result && result.diameters).toHaveLength(10);
+	});
+
 	test.each([
 		['a plain list', '101.5\n99\n\n120\n', [101.5, 99, 120]],
 		['a header', 'Diameter (µm)\n101.5\n99', [101.5, 99]],

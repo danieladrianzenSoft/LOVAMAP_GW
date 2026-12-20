@@ -230,3 +230,21 @@ test('a chosen CSV can be changed for another', async () => {
 	expect(page()).toContain('Drop a .csv file here');
 	expect(screen.getByRole('button', { name: 'Use as reference' })).toBeDisabled();
 });
+
+test('an example CSV can be downloaded', async () => {
+	let saved: Blob | null = null;
+	URL.createObjectURL = jest.fn((blob) => { saved = blob as Blob; return 'blob:x'; });
+	URL.revokeObjectURL = jest.fn();
+	const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+		expect(this.download).toBe('reference_diameters_example.csv');
+	});
+	await show({});
+
+	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
+	fireEvent.click(screen.getByRole('radio', { name: /Upload a CSV file/ }));
+	fireEvent.click(screen.getByRole('button', { name: 'Download an example' }));
+
+	expect(click).toHaveBeenCalledTimes(1);
+	expect(saved!.type).toBe('text/csv');
+	click.mockRestore();
+});

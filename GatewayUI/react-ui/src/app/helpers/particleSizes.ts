@@ -119,6 +119,10 @@ export const formatMedianDifference = (median: number, reference: number): strin
 export const CSV_HELP =
 	'One diameter in µm per row. A header row is fine. With several columns, name the one with the diameters "diameter".';
 
+/** A file the user can download to see the format. Our own reader must accept it, see the tests. */
+export const EXAMPLE_CSV_NAME = 'reference_diameters_example.csv';
+export const EXAMPLE_CSV = ['diameter_um', '98.4', '101.2', '104.7', '96.1', '110.3', '99.8', '102.5', '95.6', '107.9', '100.4'].join('\n') + '\n';
+
 const toNumber = (text: string): number | null => {
 	const trimmed = text.trim().replace(/^"(.*)"$/, '$1');
 	if (trimmed === '') return null;

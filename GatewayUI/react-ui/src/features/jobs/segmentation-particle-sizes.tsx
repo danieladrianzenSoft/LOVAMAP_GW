@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { useStore } from '../../app/stores/store';
 import { ParticleDiameters, SizeReference, SizeReferenceOption, SizeReferenceToSet } from '../../app/models/particleSizes';
 import {
-	CSV_HELP, DIAMETER_DEFINITIONS, MIN_RELIABLE_PARTICLES, describeSizesError, formatMedianDifference, parseDiametersCsv,
+	CSV_HELP, DIAMETER_DEFINITIONS, EXAMPLE_CSV, EXAMPLE_CSV_NAME, MIN_RELIABLE_PARTICLES, describeSizesError, formatMedianDifference, parseDiametersCsv,
 	selectDiameters, summarize,
 } from '../../app/helpers/particleSizes';
 import { MONOLAYER_METHODS } from '../../app/helpers/monolayer';
@@ -54,6 +54,18 @@ const MODES = {
 } as const;
 
 type Mode = keyof typeof MODES;
+
+/** Made here, so it always matches what parseDiametersCsv accepts. */
+const downloadExample = () => {
+	const url = URL.createObjectURL(new Blob([EXAMPLE_CSV], { type: 'text/csv' }));
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = EXAMPLE_CSV_NAME;
+	document.body.appendChild(link);
+	link.click();
+	link.remove();
+	URL.revokeObjectURL(url);
+};
 
 /** A dialog where the user chooses a reference: a monolayer job, or a CSV file. */
 const ReferenceModal: React.FC<{
@@ -188,7 +200,12 @@ const ReferenceModal: React.FC<{
 							{file
 								? <FileLine file={file} details={[csv && `${csv.diameters.length} ${csv.diameters.length === 1 ? 'diameter' : 'diameters'}`]} onClear={clearFile} disabled={isSaving} />
 								: <DropArea accept={CSV_FILES} onFile={readFile}>Drop a .csv file here, or click to select one</DropArea>}
-							<p className="text-xs text-gray-500">{CSV_HELP}</p>
+							<p className="text-xs text-gray-500">
+								{CSV_HELP}{' '}
+								<button type="button" className="text-link-100 underline hover:no-underline" onClick={downloadExample}>
+									Download an example
+								</button>
+							</p>
 						</div>
 					)}
 
