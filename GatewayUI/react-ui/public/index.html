@@ -4,11 +4,57 @@
     <meta charset="utf-8" />
     <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#f7f5f4" />
+    <!--
+      What search engines and link previews (iMessage, Slack, LinkedIn, X...) show. Previews read only this
+      file and do not run the app, so these tags must stay here, with absolute URLs.
+    -->
     <meta
       name="description"
-      content="Web site created using create-react-app"
+      content="LOVAMAP quantifies the geometry of the 3D pores between particles in granular materials, for biomaterial scaffolds, materials science, construction and more."
     />
+    <link rel="canonical" href="https://lovamap.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LOVAMAP" />
+    <meta property="og:url" content="https://lovamap.com/" />
+    <meta property="og:title" content="LOVAMAP: analyze packed particle porosity with 3D pores" />
+    <meta property="og:description" content="LOVAMAP finds the natural pockets of space between particles in granular materials, called 3D pores, and measures their size, shape and how they connect: for biomaterial scaffolds, materials science, construction and more. Run the full pipeline online, from segmenting particles in your TIFF images to analyzing the pore space and exploring it in 3D. From the Materials in Medicine Center at Duke University." />
+    <meta property="og:image" content="https://lovamap.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="LOVAMAP: Analyze packed particle porosity with 3D pores" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="LOVAMAP: analyze packed particle porosity with 3D pores" />
+    <meta name="twitter:description" content="Measure the size, shape and connectivity of the 3D pores between particles in granular materials. Segment your TIFF images, analyze the pore space, and explore it in 3D." />
+    <meta name="twitter:image" content="https://lovamap.com/og-image.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "LOVAMAP",
+            "url": "https://lovamap.com/",
+            "publisher": { "@id": "https://lovamap.com/#organization" }
+          },
+          {
+            "@type": "WebApplication",
+            "name": "LOVAMAP",
+            "url": "https://lovamap.com/",
+            "applicationCategory": "ScientificApplication",
+            "operatingSystem": "Web browser",
+            "description": "Software that breaks up the void space between particles in granular materials into natural open pockets of space called 3D pores, and quantifies their geometry: size, shape and how they connect. Used for biomaterial scaffolds, materials science, construction and more. The online pipeline segments particles in TIFF images, analyzes the pore space, and builds 3D meshes to explore it.",
+            "publisher": { "@id": "https://lovamap.com/#organization" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://lovamap.com/#organization",
+            "name": "Materials in Medicine Center",
+            "parentOrganization": { "@type": "CollegeOrUniversity", "name": "Duke University" }
+          }
+        ]
+      }
+    </script>
     <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
     <!--
       manifest.json provides metadata used when your web app is installed on a
@@ -27,7 +73,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-    <title>LOVAMAP</title>
+    <title>LOVAMAP: analyze packed particle porosity with 3D pores</title>
     <!-- Umami Analytics (production only - script won't load in dev since Umami isn't running) -->
     <script defer src="https://analytics.lovamap.com/script.js" data-website-id="1e82a057-4331-4504-96d4-f1a763469566"></script>
     <!--
@@ -57,7 +103,25 @@
     </script>
   </head>
   <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <noscript>
+      <h1>LOVAMAP: analyze packed particle porosity with 3D pores</h1>
+      <p>
+        LOVAMAP is a software that analyzes packed particle porosity. It breaks up the void space between particles in
+        granular materials into natural open pockets of space called 3D pores, and quantifies their geometry: their
+        size, shape and how they connect. It is used for biomaterial scaffolds, materials science, construction and more.
+      </p>
+      <p>
+        The full pipeline runs online: segment the particles in your TIFF images, run LOVAMAP to split the pore space
+        and measure each pore, and explore the result in 3D. Offered by the Materials in Medicine Center at Duke University.
+      </p>
+      <ul>
+        <li><a href="/run">Run LOVAMAP and particle segmentation</a></li>
+        <li><a href="/explore">Explore 200+ simulated scaffolds</a></li>
+        <li><a href="/descriptor-calculator">Quick estimates of pore characteristics with published equations</a></li>
+        <li><a href="/tutorials">Tutorials</a> and <a href="/publications">publications</a></li>
+      </ul>
+      <p>You need to enable JavaScript to use LOVAMAP.</p>
+    </noscript>
     <div id="root"></div>
     <!--
       This HTML file is a template.

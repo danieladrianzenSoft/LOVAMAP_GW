@@ -1,3 +1,15 @@
 # https://www.robotstxt.org/robotstxt.html
 User-agent: *
-Disallow:
+# Personal or admin pages, and the API: nothing to show in search results
+Disallow: /api/
+Disallow: /admin
+Disallow: /jobs
+Disallow: /my-scaffolds
+Disallow: /settings
+Disallow: /dashboard
+Disallow: /bulk-upload
+Disallow: /screenshots
+Disallow: /reset-password
+Disallow: /confirm-email
+
+Sitemap: https://lovamap.com/sitemap.xml

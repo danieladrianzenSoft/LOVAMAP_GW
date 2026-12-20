@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The public pages. Tutorial and documentation pages are found through the links on /tutorials and /documentation. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://lovamap.com/</loc></url>
+  <url><loc>https://lovamap.com/run</loc></url>
+  <url><loc>https://lovamap.com/explore</loc></url>
+  <url><loc>https://lovamap.com/data</loc></url>
+  <url><loc>https://lovamap.com/visualize</loc></url>
+  <url><loc>https://lovamap.com/descriptor-calculator</loc></url>
+  <url><loc>https://lovamap.com/tutorials</loc></url>
+  <url><loc>https://lovamap.com/documentation</loc></url>
+  <url><loc>https://lovamap.com/publications</loc></url>
+  <url><loc>https://lovamap.com/whats-new</loc></url>
+</urlset>

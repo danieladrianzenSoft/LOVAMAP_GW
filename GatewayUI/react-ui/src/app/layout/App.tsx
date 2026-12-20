@@ -39,6 +39,7 @@ import Dashboard from '../../features/dashboard/Dashboard';
 // RDF Explorer — moved to KnowledgeBase UI
 // import RdfExplorer from '../../features/rdf-explorer/RdfExplorer';
 import { isWhiteBackgroundRoute } from '../helpers/routeTheme';
+import { canonicalUrl, pageName, pageTitle } from '../helpers/pageTitle';
 import ScaffoldGroupPreviewPage from '../../features/scaffold-groups/scaffold-group-preview-page';
 import HomePage from '../../features/home/home-page';
 import InstitutionalBanner from '../../features/common/institutional-banner';
@@ -63,6 +64,7 @@ const App: React.FC = () => {
 
   return (
     <HistoryRouter history={history}>
+      <PageTitle />
       <Toaster
         position="bottom-right"
         reverseOrder={false}
@@ -154,6 +156,19 @@ const MainLayout: React.FC = observer(() => {
     </div>
   );
 });
+
+/**
+ * The tab title and canonical address of each page, for search engines (which run the app) and bookmarks.
+ * Link previews don't run the app: they use the tags in public/index.html.
+ */
+const PageTitle: React.FC = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = pageTitle(pageName(pathname));
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonicalUrl(pathname));
+  }, [pathname]);
+  return null;
+};
 
 // The old address. Links to it can contain a selection.
 const RedirectToDownload = () => <Navigate to={{ pathname: '/download', search: useLocation().search }} replace />;
