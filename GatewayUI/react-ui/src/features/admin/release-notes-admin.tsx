@@ -6,7 +6,8 @@ import { ChangeList } from "../release-notes/release-note-entry";
 
 /**
  * Release notes synced from LOVAMAP Core, with a switch to hide one from everyone. Core decides what
- * changed and when it is released; this page only decides whether the gateway shows it.
+ * changed and when it is released; this only decides whether the gateway shows it.
+ * A section of the Content admin page (/admin/content).
  */
 const ReleaseNotesAdmin: React.FC = () => {
 	const [notes, setNotes] = useState<ReleaseNoteAdmin[] | null>(null);
@@ -47,14 +48,14 @@ const ReleaseNotesAdmin: React.FC = () => {
 	};
 
 	return (
-		<div className="container mx-auto py-8 px-6">
+		<section className="mb-8" aria-labelledby="release-notes-admin-title">
 			<div className="flex flex-wrap items-center justify-between gap-4 mb-2">
-				<h1 className="text-3xl text-gray-700 font-bold">Release notes</h1>
+				<h2 id="release-notes-admin-title" className="text-xl font-semibold text-gray-700">Release notes</h2>
 				<button className="button-outline" onClick={sync} disabled={syncing}>
 					{syncing ? "Syncing..." : "Sync with Core now"}
 				</button>
 			</div>
-			<p className="text-sm text-gray-500 mb-6 max-w-3xl">
+			<p className="text-sm text-gray-500 mb-4 max-w-3xl">
 				Written in LOVAMAP Core and synced every 10 minutes. Entries for administrators, and changes for
 				administrators, are never shown to users. Hidden entries are shown to no one.
 			</p>
@@ -97,7 +98,7 @@ const ReleaseNotesAdmin: React.FC = () => {
 					);
 				})}
 			</ul>
-		</div>
+		</section>
 	);
 };
 

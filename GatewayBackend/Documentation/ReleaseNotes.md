@@ -87,7 +87,8 @@ Entries are returned in the usual `ApiResponse` wrapper:
   "View all" next to the title (opens "What's new") and the 5 latest visible entries. No unread badge: new entries are announced by the popup.
 - **Changes are grouped by kind** under small headings (`ChangeList`, used by the popup, the page and the admin page),
   in this order: Breaking changes, Security, New, Improved, Changed, Deprecated, Fixed, then Other for a kind Core adds later.
-- **Admin page** (`/admin/release-notes`, Admin section): every entry with a "Hidden" checkbox, flags for admin-only
+- **Admin** (a "Release notes" section at the bottom of `/admin/content`, below Tutorials and Dev Docs;
+  `/admin/release-notes` redirects there): every entry with a "Hidden" checkbox, flags for admin-only
   entries and entries Core no longer lists, and "Sync with Core now".
 
 ## Tests

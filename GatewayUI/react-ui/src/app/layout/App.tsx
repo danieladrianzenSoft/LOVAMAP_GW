@@ -46,7 +46,6 @@ import ContentEditorList from '../../features/admin/content-editor-list';
 import ContentEditor from '../../features/admin/content-editor';
 import DescriptorTypeEditor from '../../features/admin/descriptor-type-editor';
 import DomainManagerPage from '../../features/admin/domain-manager/domain-manager-page';
-import ReleaseNotesAdmin from '../../features/admin/release-notes-admin';
 import ReleaseNotesModal from '../../features/release-notes/release-notes-modal';
 import WhatsNew from '../../features/release-notes/whats-new';
 
@@ -143,7 +142,8 @@ const MainLayout: React.FC = observer(() => {
             <Route path="/admin/content/:slug" element={<ProtectedRoute requiredRole="administrator" element={<ContentEditor />} />}/>
             <Route path="/admin/descriptors" element={<ProtectedRoute requiredRole="administrator" element={<DescriptorTypeEditor />} />}/>
             <Route path="/admin/domain-manager" element={<ProtectedRoute requiredRole="administrator" element={<DomainManagerPage />} />}/>
-            <Route path="/admin/release-notes" element={<ProtectedRoute requiredRole="administrator" element={<ReleaseNotesAdmin />} />}/>
+            {/* Release notes are a section of the Content page */}
+            <Route path="/admin/release-notes" element={<Navigate to="/admin/content" replace />}/>
             {/* RDF Explorer — moved to KnowledgeBase UI */}
             {/* <Route path="/rdf-explorer" element={<ProtectedRoute requiredRole="administrator" element={<RdfExplorer />} />}/> */}
             <Route path="/settings" element={<ProtectedRoute element={<SettingsScreen />} />}/>

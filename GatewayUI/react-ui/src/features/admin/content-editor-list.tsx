@@ -25,6 +25,7 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import ReleaseNotesAdmin from "./release-notes-admin";
 
 const AREAS = ["learn", "documentation"] as const;
 const AREA_LABELS: Record<string, string> = { learn: "Tutorials", documentation: "Dev Docs" };
@@ -308,6 +309,8 @@ const ContentEditorList: React.FC = () => {
 					{activePage ? <PageCardOverlay page={activePage} /> : null}
 				</DragOverlay>
 			</DndContext>
+
+			<ReleaseNotesAdmin />
 		</div>
 	);
 };
