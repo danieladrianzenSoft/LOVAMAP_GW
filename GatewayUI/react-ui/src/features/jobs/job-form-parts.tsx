@@ -118,12 +118,16 @@ interface FileLineProps {
 	disabled?: boolean;
 }
 
+/** MB as before, but small files, such as a CSV, in KB instead of "0.0 MB". */
+const formatFileSize = (bytes: number) =>
+	bytes >= 100_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+
 export const FileLine: React.FC<FileLineProps> = ({ file, details = [], onClear, disabled }) => (
 	<div className="flex items-baseline justify-between gap-4">
 		<div className="min-w-0 break-words">
 			{file.name}
 			<span className="text-gray-500">
-				{[`${(file.size / 1_000_000).toFixed(1)} MB`, ...details].filter(Boolean).map((detail) => ` · ${detail}`).join('')}
+				{[formatFileSize(file.size), ...details].filter(Boolean).map((detail) => ` · ${detail}`).join('')}
 			</span>
 		</div>
 		<button

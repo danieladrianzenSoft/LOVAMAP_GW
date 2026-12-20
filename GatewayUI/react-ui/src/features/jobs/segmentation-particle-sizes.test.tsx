@@ -97,8 +97,9 @@ test('a CSV can be uploaded as the reference', async () => {
 	fireEvent.click(screen.getByRole('radio', { name: /Upload a CSV file/ }));
 	const file = new File(['diameter\n101.5\n99\n'], 'sizes.csv', { type: 'text/csv' });
 	Object.defineProperty(file, 'text', { value: async () => 'diameter\n101.5\n99\n' });
-	await act(async () => { fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } }); });
-	expect(page()).toContain('2 diameters read from sizes.csv.');
+	await act(async () => { fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } }); });
+	expect(page()).toContain('sizes.csv');
+	expect(page()).toContain('2 diameters');
 	await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Use as reference' })); });
 
 	expect(jobStore.setSizeReference).toHaveBeenCalledWith(JOB_ID, { fileName: 'sizes.csv', diameters: [101.5, 99] });
@@ -113,7 +114,7 @@ test('a CSV that cannot be read says why and cannot be used', async () => {
 	fireEvent.click(screen.getByRole('radio', { name: /Upload a CSV file/ }));
 	const file = new File([''], 'sizes.csv');
 	Object.defineProperty(file, 'text', { value: async () => '1,101.5\n2,99' });
-	await act(async () => { fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } }); });
+	await act(async () => { fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } }); });
 
 	expect(page()).toContain('several columns');
 	expect(screen.getByRole('button', { name: 'Use as reference' })).toBeDisabled();
@@ -212,4 +213,20 @@ test('the reference is chosen in a dialog that explains it, and can be closed', 
 	fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 	expect(screen.queryByRole('dialog')).toBeNull();
 	expect(lastHistogram().series).toHaveLength(2); // nothing changed
+});
+
+test('a chosen CSV can be changed for another', async () => {
+	await show({});
+
+	fireEvent.click(screen.getByRole('button', { name: /Add reference/ }));
+	fireEvent.click(screen.getByRole('radio', { name: /Upload a CSV file/ }));
+	const file = new File(['diameter\n101.5\n'], 'first.csv', { type: 'text/csv' });
+	Object.defineProperty(file, 'text', { value: async () => 'diameter\n101.5\n' });
+	await act(async () => { fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } }); });
+	expect(page()).toContain('first.csv · 1 KB · 1 diameter');
+
+	fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+
+	expect(page()).toContain('Drop a .csv file here');
+	expect(screen.getByRole('button', { name: 'Use as reference' })).toBeDisabled();
 });

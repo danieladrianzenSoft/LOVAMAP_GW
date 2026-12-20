@@ -23,7 +23,7 @@ For a CSV, `source` is `csv`, `name` is the file name, and the monolayer fields 
 
 ## CSV files
 
-The page reads the file, so the gateway only receives numbers (`parseDiametersCsv` in `src/app/helpers/particleSizes.ts`):
+The file is chosen with the same drop area as the job forms (`DropArea`/`FileLine` in `job-form-parts.tsx`). The page reads it, so the gateway only receives numbers; the diameters and the file name are kept on the job, the file itself is not (`parseDiametersCsv` in `src/app/helpers/particleSizes.ts`):
 
 - one diameter in µm per row; empty rows are skipped
 - an optional header row

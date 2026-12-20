@@ -10,6 +10,9 @@ import {
 } from '../../app/helpers/particleSizes';
 import { MONOLAYER_METHODS } from '../../app/helpers/monolayer';
 import ParticleSizeHistogram, { HistogramSeries } from './particle-size-histogram';
+import { DropArea, FileLine } from './job-form-parts';
+
+const CSV_FILES = { 'text/csv': ['.csv'], 'text/tab-separated-values': ['.tsv'], 'text/plain': ['.txt'] };
 
 const JOB_COLOR = '#2563EB';
 const REFERENCE_COLOR = '#EA580C';
@@ -63,6 +66,7 @@ const ReferenceModal: React.FC<{
 	const [mode, setMode] = useState<Mode>('monolayer');
 	const [options, setOptions] = useState<SizeReferenceOption[] | null>(null);
 	const [chosen, setChosen] = useState('');
+	const [file, setFile] = useState<File | null>(null);
 	const [csv, setCsv] = useState<{ fileName: string; diameters: number[] } | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [isSaving, setIsSaving] = useState(false);
@@ -83,13 +87,20 @@ const ReferenceModal: React.FC<{
 		return () => window.removeEventListener('keydown', onKey);
 	}, [onClose, isSaving]);
 
-	const readFile = async (file: File | undefined) => {
+	// Read here: only the diameters are sent and kept, not the file
+	const readFile = async (chosen: File) => {
+		setFile(chosen);
 		setCsv(null);
 		setError(null);
-		if (!file) return;
-		const result = parseDiametersCsv(await file.text());
+		const result = parseDiametersCsv(await chosen.text());
 		if ('error' in result) setError(result.error);
-		else setCsv({ fileName: file.name, diameters: result.diameters });
+		else setCsv({ fileName: chosen.name, diameters: result.diameters });
+	};
+
+	const clearFile = () => {
+		setFile(null);
+		setCsv(null);
+		setError(null);
 	};
 
 	const use = async () => {
@@ -173,11 +184,11 @@ const ReferenceModal: React.FC<{
 					)}
 
 					{mode === 'csv' && (
-						<div>
-							<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="CSV file"
-								onChange={(e) => readFile(e.target.files?.[0])} />
-							<p className="mt-1 text-xs text-gray-500">{CSV_HELP}</p>
-							{csv && <p className="mt-1 text-gray-700">{csv.diameters.length} diameters read from {csv.fileName}.</p>}
+						<div className="space-y-2">
+							{file
+								? <FileLine file={file} details={[csv && `${csv.diameters.length} ${csv.diameters.length === 1 ? 'diameter' : 'diameters'}`]} onClear={clearFile} disabled={isSaving} />
+								: <DropArea accept={CSV_FILES} onFile={readFile}>Drop a .csv file here, or click to select one</DropArea>}
+							<p className="text-xs text-gray-500">{CSV_HELP}</p>
 						</div>
 					)}
 
