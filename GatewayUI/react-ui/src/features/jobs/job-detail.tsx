@@ -8,7 +8,7 @@ import { JOB_TYPE_TITLES } from "./job-table";
 import { MONOLAYER_METHODS } from "../../app/helpers/monolayer";
 import toast from "react-hot-toast";
 import { useStore } from "../../app/stores/store";
-import { downloadScaffoldGroupAsExcel, triggerDownload } from "../../app/common/excel-generator/excel-generator";
+import { downloadScaffoldGroupAsExcel, triggerDownload, triggerFilesZipDownload } from "../../app/common/excel-generator/excel-generator";
 import JobMeshViewer, { PARTICLE_COLOR } from "./job-mesh-viewer";
 import ElapsedTime from "./elapsed-time";
 import LovamapScaffoldForm from "./lovamap-scaffold-form";
@@ -18,6 +18,7 @@ import TextTooltip from "../../app/common/tooltip/tooltip";
 import { BIOMATCHA_CITATION, LOVAMAP_CITATION } from "../../app/helpers/citations";
 import SegmentationComparisonView from "./segmentation-comparison-view";
 import JobParticleSizes from "./job-particle-sizes";
+import ResultsDownload, { DownloadChoice, describeOutput } from "./results-download";
 import { createPngUrl } from "./full-size-image";
 import History from "../../app/helpers/History";
 
@@ -456,6 +457,60 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
     await onDownloadResults(job.id, fileName);
   };
 
+  const downloadOutput = async ({ name, displayName }: JobOutput) => {
+    setOutputDownloading(name);
+    const blob = await jobStore.getOutputFile(job.id, name);
+    setOutputDownloading(null);
+    if (blob) saveBlob(blob, displayName);
+    else toast.error('The file could not be downloaded.');
+  };
+
+  // Download gives the LOVAMAP input, or the labels image if nothing was found. The other BioMATCHA files
+  // are offered with it, without the one that is the main result again.
+  const mainResult: DownloadChoice = {
+    key: 'main',
+    label: isLovamap ? 'LOVAMAP results' : 'Segmentation results',
+    detail: isBiomatcha && foundNothing ? 'Labeled image, no particles found (.tif)' : isSegmentation ? 'Particles, ready for LOVAMAP (.json)' : undefined,
+    onDownload: handleDownload,
+  };
+  const mainSuffix = foundNothing ? '_labels.tif' : '_lovamap.json';
+  const mainFile = outputs.find(({ name }) => name.toLowerCase().endsWith(mainSuffix));
+  if (mainFile) mainResult.size = formatSize(mainFile.size);
+  const otherResults: DownloadChoice[] = outputs
+    .filter(({ name }) => !name.toLowerCase().endsWith(mainSuffix))
+    .map((output) => ({
+      key: output.name,
+      label: describeOutput(output.name) ?? output.displayName,
+      detail: output.displayName,
+      size: formatSize(output.size),
+      onDownload: () => downloadOutput(output),
+    }));
+
+  // Every result file in one zip, named after the input
+  const downloadAll = async () => {
+    setOutputDownloading('all');
+    try {
+      const files = [];
+      for (const { name, displayName } of outputs) {
+        const blob = await jobStore.getOutputFile(job.id, name);
+        if (!blob) throw new Error(`${name} could not be downloaded`);
+        files.push({ filename: displayName, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      triggerFilesZipDownload(files, getResultFileName(job.id, job.fileName, 'zip'));
+    } catch {
+      toast.error('The files could not be downloaded.');
+    } finally {
+      setOutputDownloading(null);
+    }
+  };
+  const allResults: DownloadChoice | undefined = otherResults.length > 0 ? {
+    key: 'all',
+    label: 'Download all',
+    detail: `All ${outputs.length} files in one .zip`,
+    size: formatSize(outputs.reduce((total, { size }) => total + size, 0)),
+    onDownload: downloadAll,
+  } : undefined;
+
   const handleInteract = async () => {
     if (!job.id) return;
 
@@ -660,7 +715,23 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
         </div>
 
         <div className="px-5 py-4">
-          <Row label="Type" value={job.jobType ? JOB_TYPE_TITLES[job.jobType] ?? job.jobType : undefined} />
+          <Row
+            label="Type"
+            value={job.jobType ? (
+              <>
+                {JOB_TYPE_TITLES[job.jobType] ?? job.jobType}
+                {/* Only LOVAMAP jobs are made from another job: a 3D particle segmentation */}
+                {job.sourceJobId && (
+                  <div className="text-xs text-gray-500">
+                    Derived from a{' '}
+                    <button type="button" className="text-link-100 hover:underline" onClick={() => History.push(`/jobs/${job.sourceJobId}`)}>
+                      3D particle segmentation job
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : undefined}
+          />
           {job.segmentationMethod && (
             <Row
               label="Method"
@@ -848,9 +919,6 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
             />
           )}
 
-          {job.sourceJobId && (
-            <Row label="Derived From" value={job.sourceJobId} />
-          )}
           {/* Input slices preview — always show when we have input slices */}
           {isSegmentation && previewInfo && previewInfo.slices.length > 0 && (
             <Row
@@ -930,48 +998,12 @@ const JobDetail: React.FC<Props> = ({ job, onBack, onJobSubmitted, onJobChanged,
             label="Results"
             value={
               canDownload ? (
-                <button
-                  className="button-outline text-sm px-3 py-1 flex items-center gap-1"
-                  onClick={handleDownload}
-                  disabled={resultsLoading}
-                >
-                  {resultsLoading && <FaSpinner className="animate-spin" />}
-                  <FaDownload className="w-3 h-3" /> Download
-                </button>
+                <ResultsDownload main={mainResult} others={otherResults} all={allResults} isLoading={resultsLoading || outputDownloading != null} />
               ) : job.hasResults === false ? (
                 <span className="text-sm text-gray-400">Not available</span>
               ) : undefined
             }
           />}
-
-          {outputs.length > 0 && (
-            <Row
-              label="All result files"
-              value={
-                <ul className="space-y-1">
-                  {outputs.map(({ name, displayName, size }) => (
-                    <li key={name}>
-                      <button
-                        className="inline-flex items-center gap-2 text-left hover:underline disabled:opacity-50"
-                        disabled={outputDownloading != null}
-                        onClick={async () => {
-                          setOutputDownloading(name);
-                          const blob = await jobStore.getOutputFile(job.id, name);
-                          setOutputDownloading(null);
-                          if (blob) saveBlob(blob, displayName);
-                          else toast.error('The file could not be downloaded.');
-                        }}
-                      >
-                        {outputDownloading === name ? <FaSpinner className="animate-spin w-3 h-3 shrink-0 text-link-100" /> : <FaDownload className="w-3 h-3 shrink-0 text-link-100" />}
-                        {displayName}
-                      </button>
-                      <span className="text-gray-400"> {formatSize(size)}</span>
-                    </li>
-                  ))}
-                </ul>
-              }
-            />
-          )}
 
           {showMeshSection && isLovamap && (
             <>

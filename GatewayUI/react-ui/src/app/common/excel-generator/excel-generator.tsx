@@ -23,7 +23,12 @@ export function triggerZipDownload(
         };
     });
 
-    const zipBytes = createZip(zipEntries);
+    triggerFilesZipDownload(zipEntries, zipFilename);
+}
+
+/** Any files in one .zip, stored without compression. */
+export function triggerFilesZipDownload(files: { filename: string; bytes: Uint8Array }[], zipFilename: string) {
+    const zipBytes = createZip(files);
     const blob = new Blob([zipBytes], { type: 'application/zip' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);

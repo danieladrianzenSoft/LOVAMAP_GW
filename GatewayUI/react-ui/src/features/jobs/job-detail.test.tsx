@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import JobDetail from './job-detail';
 import { useStore } from '../../app/stores/store';
 import { JobDetailed } from '../../app/models/job';
+import History from '../../app/helpers/History';
 
 jest.mock('../../app/stores/store', () => ({ useStore: jest.fn() }));
 jest.mock('../../app/api/agent', () => ({ __esModule: true, default: {} }));
@@ -21,9 +22,9 @@ const store = {
 	userStore: { user: { roles: [] } },
 };
 
-const show = async (change: object) => {
+const show = async (change: object, outputs = [{ name: 'guid_qc.csv', displayName: 'gel_qc.csv', size: 2000 }]) => {
 	(useStore as jest.Mock).mockReturnValue(store);
-	store.jobStore.getOutputs.mockResolvedValue([{ name: 'guid_qc.csv', displayName: 'gel_qc.csv', size: 2000 }]);
+	store.jobStore.getOutputs.mockResolvedValue(outputs);
 	const job = {
 		id: '11111111-2222-3333-4444-555555555555', jobType: 'ParticleSegmentation', status: 'Completed', hasResults: true,
 		segmentationMethod: 'biomatcha', fileName: 'gel.tif', objectCount: 12, coverage: 0.75, purity: null, warnings: ['Few objects.'],
@@ -50,7 +51,6 @@ test('a completed BioMATCHA job', async () => {
 	expect(page()).toContain('whether touching particles were separated correctly');
 	expect(page()).toContain('Diameter (µm): 80');
 	expect(page()).toContain('dx = 0.5, dy = 0.5, dz = 2');
-	expect(page()).toContain('gel_qc.csv');
 	expect(page()).not.toContain('because no objects were found');
 });
 
@@ -136,7 +136,7 @@ describe('the order of the rows', () => {
 	const labels = () => Array.from(document.querySelectorAll('.grid-cols-12 > .col-span-4')).map((label) => label.textContent);
 
 	test.each([
-		['Cellpose AI', { coverage: 0.9 }, ['Inputs', 'Validation', 'Quality', 'Particle sizes', 'Mesh', 'Results', 'All result files', 'LOVAMAP AnalysisBeta', 'Citation']],
+		['Cellpose AI', { coverage: 0.9 }, ['Inputs', 'Validation', 'Quality', 'Particle sizes', 'Mesh', 'Results', 'LOVAMAP AnalysisBeta', 'Citation']],
 		['Watershed', { segmentationMethod: 'gong' }, ['Inputs', 'Validation', 'Particle sizes', 'Mesh', 'Results', 'LOVAMAP AnalysisBeta']],
 	])('%s', async (_, change, expected) => {
 		URL.createObjectURL = jest.fn(() => 'blob:x');
@@ -155,4 +155,60 @@ describe('the order of the rows', () => {
 		expect(shown.indexOf('Results')).toBeGreaterThan(-1);
 		expect(shown.indexOf('Mesh')).toBeGreaterThan(shown.indexOf('Results'));
 	});
+});
+
+describe('the results download', () => {
+	const OUTPUTS = [
+		{ name: 'guid_microgel_lovamap.json', displayName: 'gel_a_very_long_name_that_would_overflow_microgel_lovamap.json', size: 5_000_000 },
+		{ name: 'guid_labels.tif', displayName: 'gel_labels.tif', size: 12_000_000 },
+		{ name: 'guid_qc.csv', displayName: 'gel_qc.csv', size: 2000 },
+		{ name: 'guid_settings_summary.json', displayName: 'gel_settings_summary.json', size: 1000 },
+	];
+
+	test('one Download opens the result files, named for what they are, with the main result first', async () => {
+		await show({}, OUTPUTS);
+
+		await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Download/ })); });
+		const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+
+		expect(items).toEqual([
+			'Segmentation resultsParticles, ready for LOVAMAP (.json)5.0 MB',
+			'Labeled imagegel_labels.tif12.0 MB',
+			'Quality control metricsgel_qc.csv2 KB',
+			'Job settingsgel_settings_summary.json1 KB',
+			'Download allAll 4 files in one .zip17.0 MB',
+		]);
+		expect(page()).not.toContain('All result files');
+
+		store.jobStore.getOutputFile.mockResolvedValueOnce(null);
+		await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /Quality control metrics/ })); });
+		expect(store.jobStore.getOutputFile).toHaveBeenCalledWith('11111111-2222-3333-4444-555555555555', 'guid_qc.csv');
+	});
+
+	test('without objects the labels image is the main result, and is not offered twice', async () => {
+		await show({ objectCount: 0 }, OUTPUTS.slice(1));
+
+		await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Download/ })); });
+		const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+
+		expect(items[0]).toBe('Segmentation resultsLabeled image, no particles found (.tif)12.0 MB');
+		expect(items.filter((item) => item?.startsWith('Labeled image'))).toHaveLength(0);
+	});
+
+	test('a job with one result file has a plain Download button', async () => {
+		await show({ segmentationMethod: 'gong' });
+		expect(screen.queryByRole('menuitem')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+	});
+});
+
+test('a LOVAMAP job made from a segmentation links to it under its type', async () => {
+	const push = jest.spyOn(History, 'push').mockImplementation(() => {});
+	await show({ jobType: 'Lovamap', segmentationMethod: null, sourceJobId: 'aaaaaaaa-0000-0000-0000-000000000000' });
+
+	expect(page()).toContain('LOVAMAP AnalysisDerived from a 3D particle segmentation job');
+	expect(page()).not.toContain('Derived From');
+	fireEvent.click(screen.getByRole('button', { name: '3D particle segmentation job' }));
+	expect(push).toHaveBeenCalledWith('/jobs/aaaaaaaa-0000-0000-0000-000000000000');
+	push.mockRestore();
 });
