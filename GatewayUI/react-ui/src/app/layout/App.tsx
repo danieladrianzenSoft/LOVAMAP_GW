@@ -4,50 +4,63 @@ import { Toaster } from 'react-hot-toast';
 import { useStore } from '../stores/store';
 import HistoryRouter from '../helpers/HistoryRouter';
 import history from '../helpers/History';
-import LoginPage from '../../features/login/login';
-import RegisterPage from '../../features/register/register';
-import ExploreScreen from '../../features/explore-screen/explore-screen';
-import LearnLayout from '../../features/learn-screen/learn-layout';
-import DescriptorsTab from '../../features/learn-screen/descriptors-tab';
-import Documentation from '../../features/documentation/documentation';
-import CmsPage from '../../features/common/cms-page';
-import CreateExperiments from '../../features/create-experiments-screen/create-experiments';
 import TopNavigation from '../../features/top-navigation/top-navigation';
 import SideBarMain from '../../features/sidebar-main/sidebar-main';
 import { observer } from 'mobx-react-lite';
-import ScaffoldGroupUploads from '../../features/scaffold-groups/scaffold-group-uploads';
-import Visualization from '../../features/visualization/visualization';
-import TestVisualization from '../../features/visualization/test-visualization';
 import History from '../helpers/History';
-import ScreenshotViewer from '../../features/visualization/screenshot-viewer';
-import ResetPasswordForm from '../../features/user/reset-password';
-import ForgotPasswordForm from '../../features/user/forgot-password';
-import ConfirmEmailPage from '../../features/user/confirm-email';
-import EmailNotConfirmed from '../../features/user/email-not-confirmed';
-import SettingsScreen from '../../features/settings-screen/settings-screen';
-import AdminUtilities from '../../features/admin/admin-utilities';
-import BulkUploadPage from '../../features/bulk-upload/bulk-upload-page';
-import DescriptorCalculator from '../../features/descriptors/descriptor-calculator';
-import { ExploreData } from '../../features/explore-data/explore-data';
-import Publications from '../../features/publications/publications';
-import PublicationData from '../../features/publications/publication-data';
-import JobsMain from '../../features/jobs/jobs-main';
-import JobList from '../../features/jobs/job-list';
-import JobVisualization from '../../features/jobs/job-visualization';
-import RunSegmentation from '../../features/jobs/run-segmentation';
-import Dashboard from '../../features/dashboard/Dashboard';
-// RDF Explorer — moved to KnowledgeBase UI
-// import RdfExplorer from '../../features/rdf-explorer/RdfExplorer';
 import { isWhiteBackgroundRoute } from '../helpers/routeTheme';
-import ScaffoldGroupPreviewPage from '../../features/scaffold-groups/scaffold-group-preview-page';
+import { lazyPage, preloadWhenIdle } from '../helpers/lazyPage';
+import LoadingSpinner from '../common/loading-spinner/loading-spinner';
 import HomePage from '../../features/home/home-page';
 import InstitutionalBanner from '../../features/common/institutional-banner';
-import ContentEditorList from '../../features/admin/content-editor-list';
-import ContentEditor from '../../features/admin/content-editor';
-import DescriptorTypeEditor from '../../features/admin/descriptor-type-editor';
-import DomainManagerPage from '../../features/admin/domain-manager/domain-manager-page';
 import ReleaseNotesModal from '../../features/release-notes/release-notes-modal';
-import WhatsNew from '../../features/release-notes/whats-new';
+// RDF Explorer — moved to KnowledgeBase UI
+// import RdfExplorer from '../../features/rdf-explorer/RdfExplorer';
+
+// Pages are downloaded when first opened, so the homepage doesn't wait for
+// the 3D viewer, Plotly, xlsx and the rest. The shell above stays eager.
+const LoginPage = lazyPage(() => import('../../features/login/login'));
+const RegisterPage = lazyPage(() => import('../../features/register/register'));
+const ExploreScreen = lazyPage(() => import('../../features/explore-screen/explore-screen'));
+const LearnLayout = lazyPage(() => import('../../features/learn-screen/learn-layout'));
+const DescriptorsTab = lazyPage(() => import('../../features/learn-screen/descriptors-tab'));
+const Documentation = lazyPage(() => import('../../features/documentation/documentation'));
+const CmsPage = lazyPage(() => import('../../features/common/cms-page'));
+const CreateExperiments = lazyPage(() => import('../../features/create-experiments-screen/create-experiments'));
+const ScaffoldGroupUploads = lazyPage(() => import('../../features/scaffold-groups/scaffold-group-uploads'));
+const Visualization = lazyPage(() => import('../../features/visualization/visualization'));
+const TestVisualization = lazyPage(() => import('../../features/visualization/test-visualization'));
+const ScreenshotViewer = lazyPage(() => import('../../features/visualization/screenshot-viewer'));
+const ResetPasswordForm = lazyPage(() => import('../../features/user/reset-password'));
+const ForgotPasswordForm = lazyPage(() => import('../../features/user/forgot-password'));
+const ConfirmEmailPage = lazyPage(() => import('../../features/user/confirm-email'));
+const EmailNotConfirmed = lazyPage(() => import('../../features/user/email-not-confirmed'));
+const SettingsScreen = lazyPage(() => import('../../features/settings-screen/settings-screen'));
+const AdminUtilities = lazyPage(() => import('../../features/admin/admin-utilities'));
+const BulkUploadPage = lazyPage(() => import('../../features/bulk-upload/bulk-upload-page'));
+const DescriptorCalculator = lazyPage(() => import('../../features/descriptors/descriptor-calculator'));
+const ExploreData = lazyPage(() =>
+  import('../../features/explore-data/explore-data').then((m) => ({ default: m.ExploreData })),
+);
+const Publications = lazyPage(() => import('../../features/publications/publications'));
+const PublicationData = lazyPage(() => import('../../features/publications/publication-data'));
+const JobsMain = lazyPage(() => import('../../features/jobs/jobs-main'));
+const JobList = lazyPage(() => import('../../features/jobs/job-list'));
+const JobVisualization = lazyPage(() => import('../../features/jobs/job-visualization'));
+const RunSegmentation = lazyPage(() => import('../../features/jobs/run-segmentation'));
+const Dashboard = lazyPage(() => import('../../features/dashboard/Dashboard'));
+const ScaffoldGroupPreviewPage = lazyPage(() => import('../../features/scaffold-groups/scaffold-group-preview-page'));
+const ContentEditorList = lazyPage(() => import('../../features/admin/content-editor-list'));
+const ContentEditor = lazyPage(() => import('../../features/admin/content-editor'));
+const DescriptorTypeEditor = lazyPage(() => import('../../features/admin/descriptor-type-editor'));
+const DomainManagerPage = lazyPage(() => import('../../features/admin/domain-manager/domain-manager-page'));
+const WhatsNew = lazyPage(() => import('../../features/release-notes/whats-new'));
+
+// Light pages a visitor is likely to open next, downloaded once the browser
+// is idle so opening them feels instant. Keep pages that pull in Plotly or
+// three.js out of this list (Explore does, through its histograms): on a
+// phone that would be megabytes nobody asked for.
+const LIKELY_NEXT_PAGES = [JobsMain, LearnLayout, CmsPage, Documentation, Publications, LoginPage];
 
 const App: React.FC = () => {
   const { commonStore, userStore } = useStore();
@@ -59,6 +72,8 @@ const App: React.FC = () => {
       });
     }
   }, [commonStore, userStore]);
+
+  useEffect(() => preloadWhenIdle(LIKELY_NEXT_PAGES), []);
 
   return (
     <HistoryRouter history={history}>
@@ -80,6 +95,7 @@ const App: React.FC = () => {
         }}
       />
       <ReleaseNotesModal />
+      <React.Suspense fallback={<LoadingSpinner className="min-h-screen" />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -91,6 +107,7 @@ const App: React.FC = () => {
         <Route path="/" element={<HomePage />} />
         <Route path="/*" element={<MainLayout />} />
       </Routes>
+      </React.Suspense>
     </HistoryRouter>
   );
 };
@@ -109,6 +126,8 @@ const MainLayout: React.FC = observer(() => {
         <InstitutionalBanner size="small" />
         <TopNavigation />
         <div className="pt-2 pb-8 px-2">
+          {/* Inner boundary: the sidebar and top bar stay while a page loads */}
+          <React.Suspense fallback={<LoadingSpinner className="py-20" />}>
           <Routes>
             <Route path="/visualize" element={<Visualization />} />
             <Route path="/visualize/:scaffoldId" element={<Visualization />} />
@@ -149,6 +168,7 @@ const MainLayout: React.FC = observer(() => {
             <Route path="/settings" element={<ProtectedRoute element={<SettingsScreen />} />}/>
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
+          </React.Suspense>
         </div>
       </div>
     </div>
