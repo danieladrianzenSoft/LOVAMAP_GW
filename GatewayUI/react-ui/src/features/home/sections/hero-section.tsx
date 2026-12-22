@@ -5,6 +5,16 @@ import { FiChevronRight } from 'react-icons/fi';
 const BANNER_URL =
   'https://res.cloudinary.com/danmkw7ni/image/upload/f_auto,q_auto/v1787325326/main_banner_full_mj06em.png';
 
+// HOLIDAY BANNER (temporary): set to false after the holidays to bring back
+// the regular banner image above. Nothing of the regular banner was removed.
+const SHOW_HOLIDAY_BANNER = true;
+const HOLIDAY_VIDEO_URL = '/holiday/christmas_tree.mp4';
+const HOLIDAY_CREDIT = {
+  name: 'Akkshansh Bagga',
+  url: 'https://www.linkedin.com/in/akkshansh/',
+  detail: 'a senior from Williams College',
+};
+
 const HERO_FONT: React.CSSProperties = {
   fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif",
 };
@@ -41,23 +51,59 @@ const HeroSection: React.FC = () => {
   };
 
   return (
-    <section className="w-full bg-white pb-20">
+    <section className={`w-full bg-white ${SHOW_HOLIDAY_BANNER ? 'pb-4 md:pb-20' : 'pb-20'}`}>
       {/* Desktop: side-by-side | Mobile: banner behind, text overlay */}
-      <div className="relative min-h-[95vh]">
-        {/* Banner image — full width background */}
-        <img
-          src={BANNER_URL}
-          alt="LOVAMAP banner"
-          loading="eager"
-          className="absolute inset-0 w-full h-full object-cover object-left"
-        />
+      <div className={`relative ${SHOW_HOLIDAY_BANNER ? 'md:min-h-[95vh]' : 'min-h-[95vh]'}`}>
+        {SHOW_HOLIDAY_BANNER ? (
+          <>
+            {/* Holiday banner — tree video on the left, credit beneath it.
+                Mobile: stacked above the text card instead of behind it. */}
+            <div className="relative md:absolute md:inset-0 md:right-[50%] flex flex-col items-center justify-center p-6">
+              <video
+                src={HOLIDAY_VIDEO_URL}
+                autoPlay
+                loop
+                muted
+                playsInline
+                aria-label="Christmas tree drawn from LOVAMAP path data on an inverted-cone particle domain"
+                className="max-h-[55vh] md:max-h-[80vh] w-auto max-w-full object-contain mix-blend-multiply"
+              />
+              <p className="mt-4 text-sm text-gray-500 text-center" style={HERO_FONT}>
+                Credit to{' '}
+                <a
+                  href={HOLIDAY_CREDIT.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-link-100 font-semibold hover:underline"
+                >
+                  {HOLIDAY_CREDIT.name}
+                </a>
+                , {HOLIDAY_CREDIT.detail}.
+                <br />
+                Created by running LOVAMAP on an
+                inverted-cone particle domain and plotting path data.
+              </p>
+              <p className="mt-3 text-base text-gray-600 italic text-center" style={HERO_FONT}>
+                Happy Holidays! May your stockings have a low void volume fraction.
+              </p>
+            </div>
+          </>
+        ) : (
+          /* Banner image — full width background */
+          <img
+            src={BANNER_URL}
+            alt="LOVAMAP banner"
+            loading="eager"
+            className="absolute inset-0 w-full h-full object-cover object-left"
+          />
+        )}
 
         {/* Text content — floating card over the banner */}
         <div
-          className="relative z-10 flex items-center justify-end min-h-[95vh] px-4 md:px-10"
+          className={`relative z-10 flex items-center justify-end ${SHOW_HOLIDAY_BANNER ? 'md:min-h-[95vh]' : 'min-h-[95vh]'} px-4 md:px-10 pointer-events-none`}
         >
           <div
-            className="w-full md:w-[45%] flex flex-col justify-center px-8 md:px-12 lg:px-16 py-16 bg-white/75 backdrop-blur-sm rounded-2xl"
+            className={`w-full md:w-[45%] flex flex-col justify-center px-8 md:px-12 lg:px-16 ${SHOW_HOLIDAY_BANNER ? 'pt-10 pb-8 md:py-16' : 'py-16'} bg-white/75 backdrop-blur-sm rounded-2xl pointer-events-auto`}
             style={HERO_FONT}
           >
           <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold leading-tight text-black mb-8">
