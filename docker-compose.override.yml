@@ -6,7 +6,7 @@ services:
     env_file:
       - .env.preproduction
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data_preprod:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,7 @@ services:
       args:
         ENVIRONMENT: preproduction
     ports:
-      - "5001:8080"
+      - "127.0.0.1:5001:8080"
     volumes:
       - ./GatewayBackend/Data/Domains:/app/Data/Domains
       - ./GatewayBackend/Data/JobResults:/app/Data/JobResults
@@ -60,7 +60,7 @@ services:
     build:
       context: ./KnowledgeBaseBackend
     ports:
-      - "5002:8080"
+      - "127.0.0.1:5002:8080"
     depends_on:
       db:
         condition: service_healthy

@@ -6,7 +6,7 @@ services:
     env_file:
       - .env
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - lovamap_gw_postgres_data:/var/lib/postgresql/data
       - ./backups:/backups
@@ -21,7 +21,7 @@ services:
     container_name: lovamap_fuseki
     restart: always
     ports:
-      - "3032:3030"
+      - "127.0.0.1:3032:3030"
     environment:
       - ADMIN_PASSWORD=${FUSEKI_ADMIN_PASSWORD}
     volumes:
@@ -45,7 +45,7 @@ services:
       args:
         ENVIRONMENT: production
     ports:
-      - "5001:8080"
+      - "127.0.0.1:5001:8080"
     volumes:
       - /srv/lovamap-shared-data/lovamap-gw/production/Domains:/app/Data/Domains
       - /srv/lovamap-shared-data/lovamap-gw/production/JobResults:/app/Data/JobResults
@@ -116,7 +116,7 @@ services:
     build:
       context: ./KnowledgeBaseBackend
     ports:
-      - "5002:8080"
+      - "127.0.0.1:5002:8080"
     depends_on:
       db:
         condition: service_healthy
