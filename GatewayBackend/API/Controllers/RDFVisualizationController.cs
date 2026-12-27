@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using API.Models;
 using Services.IServices;
@@ -6,6 +7,7 @@ namespace API.Controllers
 {
 	[ApiController]
 	[Route("api/[controller]")]
+	[Authorize(Roles = "administrator")]
 	public sealed class RDFVisualizationController : ControllerBase
 	{
 		private readonly IRdfScaffoldService _rdfScaffoldService;

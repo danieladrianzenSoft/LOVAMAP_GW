@@ -11,6 +11,7 @@ namespace Infrastructure.IHelpers
 	{
 		Task<IdentityResult> CreateUser(User user, string password);
 		Task<SignInResult> AuthenticateUser(User user, string password);
+		void SpendPasswordCheckTime(string password);
 		Task<ICollection<string>> GetUserRoles(User user);
 		Task CreateRole(Role role);
 		Task<bool> IsInRole(string userId, string roleName);

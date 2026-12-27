@@ -33,7 +33,13 @@ public class DomainsController : ControllerBase
     {
         try
 		{
-			var (succeeded, errorMessage, domain) = await _domainService.CreateDomain(domainToCreate);
+			var currentUserId = _userService.GetCurrentUserId();
+			if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+
+			var (succeeded, errorMessage, domain) = await _domainService.CreateDomain(domainToCreate, currentUserId);
+
+			if (!succeeded && errorMessage == "Unauthorized")
+				return StatusCode(403, new ApiResponse<string>(403, "Only the uploader or an administrator can change this scaffold's domains"));
 
 			if (!succeeded) {
 				return BadRequest(new ApiResponse<string>(400, errorMessage));
@@ -123,11 +129,21 @@ public class DomainsController : ControllerBase
 	}
 
 	[HttpPost("{domainId:int}/metadata")]
-    public async Task<IActionResult> UpdateDomainMetadata([FromForm] DomainMetadataToUpdateDto dto)
+    public async Task<IActionResult> UpdateDomainMetadata(int domainId, [FromForm] DomainMetadataToUpdateDto dto)
     {
         try
 		{
-			var (succeeded, errorMessage) = await _domainService.UpdateDomainMetadata(dto);
+			var currentUserId = _userService.GetCurrentUserId();
+			if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+
+			// The URL names the domain; a different ID in the form is refused, not obeyed.
+			if (dto.DomainId != domainId)
+				return BadRequest(new ApiResponse<string>(400, "The domain ID in the form does not match the URL"));
+
+			var (succeeded, errorMessage) = await _domainService.UpdateDomainMetadata(dto, currentUserId);
+
+			if (!succeeded && errorMessage == "Unauthorized")
+				return StatusCode(403, new ApiResponse<string>(403, "Only the uploader or an administrator can change this domain"));
 
 			if (!succeeded) {
 				return BadRequest(new ApiResponse<string>(400, errorMessage));

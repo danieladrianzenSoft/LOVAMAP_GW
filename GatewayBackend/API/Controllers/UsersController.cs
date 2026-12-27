@@ -52,27 +52,4 @@ public class UsersController : ControllerBase
         	return StatusCode(500, new ApiResponse<string>(500, "An error occurred while authenticating the user"));
         }
     }
-
-    [HttpPost("test-send-email")]
-    public async Task<IActionResult> TestSendEmail([FromQuery] string toEmail)
-    {
-        var details = EmailTemplates.Map[EmailTemplate.Welcome];
-
-        var variables = new Dictionary<string, string>
-        {
-            { "link", "https://lovamap.com/login" }
-        };
-
-        try
-        {
-            var (succeeded, errorMessage) = await _emailService.SendEmailAsync(toEmail, details.Subject, details.TemplateId, variables);
-            if (!succeeded) return BadRequest(new ApiResponse<string>(400, errorMessage));
-
-            return Ok(new ApiResponse<string>(200, "Test email sent successfully."));
-        }
-        catch (Exception)
-        {
-            return StatusCode(500, new ApiResponse<string>(500, "An error occurred while trying to send the test email"));
-        }
-    }
 }

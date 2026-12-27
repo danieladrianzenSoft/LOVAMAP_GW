@@ -13,6 +13,7 @@ namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class ScaffoldGroupsController : ControllerBase
 {
     private readonly ILogger<ScaffoldGroupsController> _logger;
@@ -475,6 +476,9 @@ public class ScaffoldGroupsController : ControllerBase
 		}
     }
 
+	/// <summary>Most groups one /detailed request may ask for; the download page fetches in batches.</summary>
+	public const int MaxDetailedScaffoldGroupsPerRequest = 20;
+
 	[HttpGet("detailed")]
 	public async Task<IActionResult> GeDetailedScaffoldGroups([FromQuery] ScaffoldFilter filter)
 	{
@@ -483,6 +487,14 @@ public class ScaffoldGroupsController : ControllerBase
 			var currentUserId = _userService.GetCurrentUserId();
 
 			if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+
+			// Full details are large (hundreds of MB for every group), so a request must name
+			// the groups and descriptors it wants, and only a bounded number of groups.
+			var groupCount = filter.ScaffoldGroupIds?.Distinct().Count() ?? 0;
+			if (groupCount == 0 || (filter.DescriptorIds?.Count ?? 0) == 0)
+				return BadRequest(new ApiResponse<string>(400, "Choose the scaffold groups and descriptors to download"));
+			if (groupCount > MaxDetailedScaffoldGroupsPerRequest)
+				return BadRequest(new ApiResponse<string>(400, $"Request at most {MaxDetailedScaffoldGroupsPerRequest} scaffold groups at a time"));
 
 			var (succeeded, errorMessage, scaffoldGroups) = await _scaffoldGroupService.GetFilteredScaffoldGroups(filter, currentUserId, true);
 
@@ -617,6 +629,14 @@ public class ScaffoldGroupsController : ControllerBase
 			var currentUserId = _userService.GetCurrentUserId();
 
 			if (currentUserId == null) return Unauthorized(new ApiResponse<string>(401, "Unauthorized"));
+
+			// The URL names the group; a different group in the form is refused, not obeyed.
+			if (imageToUpload.ScaffoldGroupId != 0 && imageToUpload.ScaffoldGroupId != scaffoldGroupId)
+				return BadRequest(new ApiResponse<string>(400, "The scaffold group in the form does not match the URL"));
+			imageToUpload.ScaffoldGroupId = scaffoldGroupId;
+
+			if (!await _scaffoldGroupService.CanEditScaffoldGroup(scaffoldGroupId, currentUserId, imageToUpload.ScaffoldId))
+				return StatusCode(403, new ApiResponse<string>(403, "Only the uploader or an administrator can add images to this scaffold group"));
 
 			var (succeeded, errorMessage, image) = await _imageService.UploadImage(imageToUpload, currentUserId);
 

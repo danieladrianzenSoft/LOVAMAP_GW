@@ -138,6 +138,24 @@ namespace Services.Services
 			}
 		}
 
+		/// <summary>
+		/// True when the user uploaded the group or is an administrator. With a scaffoldId,
+		/// that scaffold must also belong to the group.
+		/// </summary>
+		public async Task<bool> CanEditScaffoldGroup(int scaffoldGroupId, string userId, int? scaffoldId = null)
+		{
+			var scaffoldGroup = await _scaffoldGroupRepository.GetSummary(scaffoldGroupId);
+			if (scaffoldGroup == null) return false;
+
+			if (scaffoldId != null)
+			{
+				var groupOfScaffold = await _scaffoldGroupRepository.GetSummaryByScaffoldId(scaffoldId.Value);
+				if (groupOfScaffold == null || groupOfScaffold.Id != scaffoldGroupId) return false;
+			}
+
+			return scaffoldGroup.UploaderId == userId || await _userAuthHelper.IsInRole(userId, "administrator");
+		}
+
 		public async Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupSummaryDto? UpdatedScaffoldGroup)> AppendScaffoldsToGroup(
 			int scaffoldGroupId,
 			ScaffoldGroupToCreateDto scaffoldsToAppend,

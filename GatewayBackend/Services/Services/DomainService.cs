@@ -46,6 +46,14 @@ namespace Services.Services
 		private async Task<bool> IsAdmin(string? userId) =>
 			!string.IsNullOrEmpty(userId) && await _userAuthHelper.IsInRole(userId, "administrator");
 
+		/// <summary>Only the scaffold group's uploader or an administrator may change a scaffold's domains.</summary>
+		private async Task<bool> CanEditScaffold(int scaffoldId, string userId)
+		{
+			if (await IsAdmin(userId)) return true;
+			var scaffoldGroup = await _scaffoldGroupRepository.GetSummaryByScaffoldId(scaffoldId);
+			return scaffoldGroup != null && scaffoldGroup.UploaderId == userId;
+		}
+
 		public async Task<(bool Succeeded, string ErrorMessage, Byte[]? Mesh, DomainToVisualizeDto? Domain)> GetDomain(int scaffoldId, DomainCategory category, string? userId)
 		{
 			try
@@ -135,12 +143,13 @@ namespace Services.Services
 			}
 		}
 
-		public async Task<(bool Succeeded, string ErrorMessage)> UpdateDomainMetadata(DomainMetadataToUpdateDto dto)
+		public async Task<(bool Succeeded, string ErrorMessage)> UpdateDomainMetadata(DomainMetadataToUpdateDto dto, string userId)
 		{
 			try
 			{
 				var domain = await _domainRepository.GetById(dto.DomainId);
 				if (domain == null) return (false, "Domain not found");
+				if (!await CanEditScaffold(domain.ScaffoldId, userId)) return (false, "Unauthorized");
 
 				var newMetadata = ParseMetadata(dto.MetadataFile, dto.MetadataJson);
 				if (newMetadata == null) return (false, "Invalid or missing metadata");
@@ -157,10 +166,16 @@ namespace Services.Services
 			}
 		}
 	
-		public async Task<(bool Succeeded, string ErrorMessage, DomainToVisualizeDto? Domain)> CreateDomain(DomainToCreateDto domainToCreate)
+		public async Task<(bool Succeeded, string ErrorMessage, DomainToVisualizeDto? Domain)> CreateDomain(DomainToCreateDto domainToCreate, string userId)
 		{
 			try
 			{
+				// Creating a domain replaces the scaffold's existing mesh of that category.
+				if (!await CanEditScaffold(domainToCreate.ScaffoldId, userId))
+				{
+					return (false, "Unauthorized", null);
+				}
+
 				if (domainToCreate.MeshFile == null || domainToCreate.MeshFile.Length == 0)
 				{
 					return (false, "No file uploaded", null);

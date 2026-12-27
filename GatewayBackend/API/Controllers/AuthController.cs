@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Threading.Tasks;
@@ -21,12 +22,22 @@ public class AuthController : ControllerBase
         _userService = userService;
     }
 
+    [AllowAnonymous]
     [HttpPost("register")]
     public async Task<IActionResult> Register(UserToCreateDto userToCreate)
     {
         try
         {
             var (succeeded, errorMessage, user) = await _userService.CreateUser(userToCreate);
+
+            // An existing account gets the same answer as a new one, so registering doesn't
+            // reveal who has an account. Its owner is emailed instead.
+            if (errorMessage == "DuplicateAccount")
+            {
+                await _userService.HandleDuplicateRegistrationAsync(userToCreate.Email);
+                return Ok(new ApiResponse<string>(201, "User created. Please check your email to verify your account"));
+            }
+
             if (!succeeded || user == null) 
             {
                 return BadRequest(new ApiResponse<string>(400, errorMessage));
@@ -55,6 +66,7 @@ public class AuthController : ControllerBase
         }
     }
 
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login(UserToAuthenticateDto userToAuthenticate)
     {
@@ -78,17 +90,19 @@ public class AuthController : ControllerBase
         }
     } 
 
+    [AllowAnonymous]
     [HttpPost("confirm-email-request")]
     public async Task<IActionResult> SendConfirmationEmail([FromBody] ConfirmEmailRequestDto dto)
     {
 
+        // Always the same answer, so it doesn't reveal which accounts exist; failures are logged.
         var (success, error) = await _userService.SendConfirmEmailRequestAsync(dto.Email);
+        if (!success) _logger.LogWarning("Confirmation email failed: {Error}", error);
 
-        return success
-        ? Ok(new ApiResponse<string>(200, "Email sent"))
-        : BadRequest(new ApiResponse<string>(400, error));
+        return Ok(new ApiResponse<string>(200, "If that account still needs confirming, we've sent an email."));
     }
 
+    [AllowAnonymous]
     [HttpPost("confirm-email")]
     public async Task<IActionResult> ConfirmEmail([FromBody] ConfirmEmailDto dto)
     {
@@ -99,16 +113,18 @@ public class AuthController : ControllerBase
         : BadRequest(new ApiResponse<string>(400, result.ErrorMessage));
     }
 
+    [AllowAnonymous]
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto dto)
     {       
+        // Always the same answer, so it doesn't reveal which accounts exist; failures are logged.
         var result = await _userService.SendPasswordResetEmailAsync(dto.Email);
+        if (!result.Succeeded) _logger.LogWarning("Password reset email failed: {Error}", result.ErrorMessage);
 
-        return result.Succeeded
-            ? Ok(new ApiResponse<string>(200, "If the email exists, a password reset link has been sent."))
-            : BadRequest(new ApiResponse<string>(400, result.ErrorMessage));
+        return Ok(new ApiResponse<string>(200, "If the email exists, a password reset link has been sent."));
     }
 
+    [AllowAnonymous]
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
     {
@@ -119,6 +135,7 @@ public class AuthController : ControllerBase
             : BadRequest(new ApiResponse<string>(400, result.ErrorMessage));
     } 
 
+    [Authorize]
     [HttpPost("change-password")]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
     {
@@ -140,12 +157,8 @@ public class AuthController : ControllerBase
     {
         return errorCode switch
         {
-            "UserNotFound" =>(404, "User does not exist"),
-            "UserLockedOut" => (403, "User account is locked out"),
             "EmailNotConfirmed" => (403, "Email not confirmed"),
-            "SignInNotAllowed" => (403, "User is not allowed to sign in"),
-            "RequiresTwoFactor" => (401, "Two-factor authentication is required"),
-            "InvalidCredentials" => (401, "Invalid credentials"),
+            "InvalidCredentials" => (401, "Invalid email or password. After 5 failed attempts, sign-in is paused for 15 minutes."),
             _ => (400, "An unexpected error occurred")
         };
     }

@@ -8,7 +8,8 @@ namespace API.Controllers
 {
 	[ApiController]
 	[Route("api/[controller]")]
-	[AllowAnonymous]
+	// Reads are public; writes are admin-only. Never put [AllowAnonymous] on the
+	// class: it overrides every [Authorize] below it.
 	public class ContentController : ControllerBase
 	{
 		private readonly IContentService _contentService;
@@ -20,6 +21,7 @@ namespace API.Controllers
 			_logger = logger;
 		}
 
+		[AllowAnonymous]
 		[HttpGet("pages")]
 		public async Task<IActionResult> GetPages([FromQuery] string area)
 		{
@@ -27,6 +29,7 @@ namespace API.Controllers
 			return Ok(new ApiResponse<List<ContentPageSummaryDto>>(200, "Success", pages));
 		}
 
+		[AllowAnonymous]
 		[HttpGet("pages/{slug}")]
 		public async Task<IActionResult> GetPageBySlug(string slug)
 		{

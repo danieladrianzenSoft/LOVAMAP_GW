@@ -8,6 +8,7 @@ namespace Services.IServices
 	public interface IScaffoldGroupService
 	{
 		Task<List<int>> GetAllIds();
+		Task<bool> CanEditScaffoldGroup(int scaffoldGroupId, string userId, int? scaffoldId = null);
 		Task<int> GetRandomScaffoldGroupId();
 		Task<(bool Succeeded, string ErrorMessage, BatchOperationResult? result)> ResetNamesAndComments(List<int> ids);
 		Task<(bool Succeeded, string ErrorMessage, ScaffoldGroupBaseDto? CreatedScaffoldGroup)> CreateScaffoldGroup(ScaffoldGroupToCreateDto scaffoldGroupToCreate, string? userId);

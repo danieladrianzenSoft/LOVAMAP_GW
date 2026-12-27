@@ -214,8 +214,33 @@ export default class ScaffoldGroupStore {
 		return null;
 	}
 
+	/**
+	 * Full details for the selected groups. The server takes at most
+	 * DETAILED_GROUPS_PER_REQUEST groups per request, so larger selections are
+	 * fetched in batches and combined, in the order they were selected.
+	 */
 	getDetailedScaffoldGroupsForExperiment = async (
-		selectedScaffoldGroupIds?: number[], selectedDescriptorIds?: number[], 	numReplicatesByGroup?: Record<number, number>
+		selectedScaffoldGroupIds?: number[], selectedDescriptorIds?: number[], numReplicatesByGroup?: Record<number, number>
+	) => {
+		const DETAILED_GROUPS_PER_REQUEST = 20; // MaxDetailedScaffoldGroupsPerRequest on the server
+		const ids = selectedScaffoldGroupIds ?? [];
+		if (ids.length <= DETAILED_GROUPS_PER_REQUEST) {
+			return this.getDetailedScaffoldGroupsBatch(ids, selectedDescriptorIds, numReplicatesByGroup);
+		}
+
+		const combined: ScaffoldGroup[] = [];
+		for (let i = 0; i < ids.length; i += DETAILED_GROUPS_PER_REQUEST) {
+			const batch = await this.getDetailedScaffoldGroupsBatch(
+				ids.slice(i, i + DETAILED_GROUPS_PER_REQUEST), selectedDescriptorIds, numReplicatesByGroup
+			);
+			if (!batch) return undefined; // same as a single failed request: callers show their error
+			combined.push(...batch);
+		}
+		return combined;
+	};
+
+	private getDetailedScaffoldGroupsBatch = async (
+		selectedScaffoldGroupIds?: number[], selectedDescriptorIds?: number[], numReplicatesByGroup?: Record<number, number>
 	) => {
 		try {
 			let queryParams = ''
@@ -227,9 +252,13 @@ export default class ScaffoldGroupStore {
 				if (queryParams !== '') queryParams += '&';
 				queryParams = queryParams + selectedDescriptorIds.map(num => `descriptorIds=${num}`).join('&')
 			}
-			if (numReplicatesByGroup != null && Object.keys(numReplicatesByGroup).length > 0) {
+			// Only this batch's groups, so the query string stays short.
+			const batchReplicates = numReplicatesByGroup == null ? [] :
+				Object.entries(numReplicatesByGroup).filter(([groupId]) =>
+					selectedScaffoldGroupIds?.includes(Number(groupId)) ?? true);
+			if (batchReplicates.length > 0) {
 				if (queryParams !== '') queryParams += '&';
-				queryParams += Object.entries(numReplicatesByGroup)
+				queryParams += batchReplicates
 					.map(([groupId, numReplicates]) => `numReplicatesByGroup[${groupId}]=${numReplicates}`)
 					.join('&');
 			}

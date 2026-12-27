@@ -41,6 +41,11 @@ builder.Services.AddIdentity<User, Role>()
 builder.Services.Configure<IdentityOptions>(options =>
 {
     options.SignIn.RequireConfirmedEmail = true;
+
+    // Pause sign-in after repeated wrong passwords (counted in UserAuthHelper.AuthenticateUser).
+    options.Lockout.AllowedForNewUsers = true;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 });
 
 if (string.IsNullOrEmpty(jwtIssuer) || string.IsNullOrEmpty(jwtKey))
@@ -81,7 +86,14 @@ builder.Services.AddAuthentication(cfg => {
         };
     });
 
-builder.Services.AddAuthorization();
+// Every endpoint requires a signed-in user unless it says [AllowAnonymous].
+// A controller or action that forgets [Authorize] is then closed, not open.
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
@@ -254,7 +266,7 @@ app.UseStaticFiles();  // Serves files from the `wwwroot` directory
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html").AllowAnonymous();
 
 app.MapHub<JobStatusHub>("/hubs/job-status");
 app.MapControllers();

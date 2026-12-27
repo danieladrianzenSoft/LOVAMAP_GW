@@ -14,6 +14,7 @@ namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[AllowAnonymous]
 public class ResourcesController : ControllerBase
 {
     private readonly ILogger<ResourcesController> _logger;

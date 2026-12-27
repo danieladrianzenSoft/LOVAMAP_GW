@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using API.Models;
 using Infrastructure.DTOs;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ namespace API.Controllers
 {
 	[ApiController]
 	[Route("api/[controller]")]
+	[Authorize(Roles = "administrator")]
 	public sealed class AnalyticsController : ControllerBase
 	{
 		private readonly IAnalyticsService _analyticsService;

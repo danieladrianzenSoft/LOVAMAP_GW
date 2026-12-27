@@ -30,10 +30,35 @@ namespace Infrastructure.Helpers
 			return await _userManager.CreateAsync(user, password);
 		}
 
+		/// <summary>
+		/// Checks the password and counts failures toward lockout (IdentityOptions.Lockout).
+		/// Unlike SignInManager.CheckPasswordSignInAsync it doesn't refuse unconfirmed accounts
+		/// before checking the password, so "unconfirmed" is only revealed to the right password.
+		/// </summary>
 		public async Task<SignInResult> AuthenticateUser(User user, string password)
 		{
-			// return await _signInManager.PasswordSignInAsync(user, password, false, false);
-			return await _signInManager.CheckPasswordSignInAsync(user, password, false);
+			// Accounts created with lockout switched off would otherwise never lock.
+			if (!user.LockoutEnabled) await _userManager.SetLockoutEnabledAsync(user, true);
+
+			if (await _userManager.IsLockedOutAsync(user)) return SignInResult.LockedOut;
+
+			if (await _userManager.CheckPasswordAsync(user, password))
+			{
+				await _userManager.ResetAccessFailedCountAsync(user);
+				return SignInResult.Success;
+			}
+
+			await _userManager.AccessFailedAsync(user);
+			return await _userManager.IsLockedOutAsync(user) ? SignInResult.LockedOut : SignInResult.Failed;
+		}
+
+		private static readonly Lazy<string> DummyPasswordHash =
+			new(() => new PasswordHasher<User>().HashPassword(new User(), Guid.NewGuid().ToString()));
+
+		/// <summary>Does the work of a password check for an unknown email, so timing doesn't reveal it.</summary>
+		public void SpendPasswordCheckTime(string password)
+		{
+			_userManager.PasswordHasher.VerifyHashedPassword(new User(), DummyPasswordHash.Value, password ?? "");
 		}
 
 		public async Task<ICollection<string>> GetUserRoles(User user)

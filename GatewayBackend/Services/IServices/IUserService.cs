@@ -14,6 +14,7 @@ namespace Services.IServices
 		Task<(bool Succeeded, string ErrorMessage, AuthenticatedUserDto? User)> GetCurrentUser();
 		Task<(bool Succeeded, string ErrorMessage)> AddUserToRole(User user, string role);
 		Task<(bool Succeeded, string ErrorMessage)> SendConfirmEmailRequestAsync(string email);
+		Task HandleDuplicateRegistrationAsync(string email);
 		Task<(bool Succeeded, string ErrorMessage)> ConfirmEmailAsync(ConfirmEmailDto confirmEmailDto);
 		Task<(bool Succeeded, string ErrorMessage)> SendPasswordResetEmailAsync(string email);
 		Task<(bool Succeeded, string ErrorMessage)> ResetPasswordAsync(string email, string token, string newPassword);
