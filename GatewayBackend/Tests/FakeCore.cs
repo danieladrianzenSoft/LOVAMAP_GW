@@ -38,6 +38,8 @@ public sealed class FakeCore : IAsyncDisposable
     public ConcurrentDictionary<string, int> Gets { get; } = new();
     /// <summary>Job IDs that the gateway asked to cancel.</summary>
     public ConcurrentQueue<string> Cancelled { get; } = new();
+    /// <summary>Paths of /jobs requests that came without core's token and were refused with 401.</summary>
+    public ConcurrentQueue<string> RefusedWithoutToken { get; } = new();
 
     /// <summary>Runs before a submission is accepted. Return a result to refuse it.</summary>
     public Func<Submission, Task<IResult?>>? BeforeAccept { get; set; }
@@ -97,6 +99,19 @@ public sealed class FakeCore : IAsyncDisposable
         builder.Services.Configure<KestrelServerOptions>(o => o.Limits.MaxRequestBodySize = null);
         builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = long.MaxValue);
         _app = builder.Build();
+
+        // Like core: every job route needs the client token from /clients/connect.
+        _app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/jobs")
+                && context.Request.Headers.Authorization.ToString() != "Bearer fake")
+            {
+                RefusedWithoutToken.Enqueue(context.Request.Path.Value ?? "");
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+            await next();
+        });
 
         _app.MapPost("/clients/connect", () => Results.Json(new { access_token = "fake", token_type = "Bearer", expires_in = 3600 }));
 

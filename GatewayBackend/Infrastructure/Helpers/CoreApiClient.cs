@@ -12,8 +12,6 @@ namespace Infrastructure.Helpers
 
 		/// <summary>Name of the HTTP client for large uploads. Needs CoreClientAuthHandler.</summary>
 		public const string LargeUploadClient = "core-large-upload";
-		private static readonly HttpRequestOptionsKey<bool> SkipCoreAuthKey =
-        	new HttpRequestOptionsKey<bool>("SkipCoreAuth");
 
 		public CoreApiClient(HttpClient http, IConfiguration config, IHttpClientFactory httpClientFactory)
 		{
@@ -67,17 +65,14 @@ namespace Infrastructure.Helpers
 
 		public Task<HttpResponseMessage> GetJobRawResultAsync(string jobId, CancellationToken ct = default)
 		{
-			// Adjust this path to match whatever endpoint you add on lovamap_core
 			var relativePath = $"jobs/{jobId}/raw-results";
 
 			// Use absolute URI so we bypass BaseAddress and explicitly hit prod
 			var uri = new Uri(_prodBaseUri, relativePath);
 			var request = new HttpRequestMessage(HttpMethod.Get, uri);
 
-			Console.WriteLine($"Calling core at: {uri}");
-
-			request.Options.Set(SkipCoreAuthKey, true);
-
+			// Sent with core's token like every other job route: core refuses anonymous
+			// result downloads (Duke ITSO findings 728/737).
 			// Not buffered: a BioMATCHA labels image can be large
 			return _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
 		}

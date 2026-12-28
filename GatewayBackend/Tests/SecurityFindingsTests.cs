@@ -281,6 +281,23 @@ public class SecurityFindingsTests(GatewayFixture gateway)
         Assert.NotEqual(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // Core's 728/737: result downloads carry core's token --------------------------------------------
+
+    [Fact]
+    public async Task Result_downloads_from_core_send_cores_token()
+    {
+        var owner = await gateway.UserAsync();
+        // A result that isn't on the gateway's disk, so the gateway fetches it from core's /raw-results
+        var job = await gateway.AddJobAsync(owner, j => (j.Status, j.ResultFilePath) = (JobStatus.Completed, $"/nowhere/{Guid.NewGuid()}.json"));
+        gateway.Core.Files[$"{job.Id}/raw-results"] = ("{\"ok\":true}"u8.ToArray(), "application/json");
+
+        var response = await owner.Http.GetAsync($"api/jobs/{job.Id}/result");
+
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        Assert.Equal("{\"ok\":true}", await response.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(gateway.Core.RefusedWithoutToken, path => path.Contains(job.Id.ToString()));
+    }
+
     // Closed by default ----------------------------------------------------------------------------
 
     [Fact]
