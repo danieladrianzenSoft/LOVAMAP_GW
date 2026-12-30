@@ -125,13 +125,13 @@ namespace Services.Services
 		/// <summary>
 		/// Extracts the Dx value from LOVAMAP results.
 		/// </summary>
-		public static int GetDx(JsonDocument resultsJson)
+		public static double GetDx(JsonDocument resultsJson)
 		{
 			var root = resultsJson.RootElement;
 			if (root.TryGetProperty("globalDescriptors", out var globalEl) &&
 				globalEl.TryGetProperty("Dx", out var dxEl))
 			{
-				return (int)ParseDouble(dxEl);
+				return ParseDouble(dxEl);
 			}
 			return 1; // default
 		}

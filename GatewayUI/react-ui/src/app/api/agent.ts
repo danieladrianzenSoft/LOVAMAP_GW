@@ -219,7 +219,7 @@ const Domains = {
             scaffoldId: parseInt(response.headers['x-scaffold-id'], 10) || undefined,
             category: response.headers['x-category'] || undefined,
             voxelCount: parseInt(response.headers['x-voxel-count'], 10) || undefined,
-            voxelSize: parseInt(response.headers['x-voxel-size'], 10) || undefined,
+            voxelSize: Number(response.headers['x-voxel-size']) || undefined,
             domainSize: response.headers['x-domain-size'] || undefined,
             originalFileName: response.headers['x-original-filename'] || undefined,
         };

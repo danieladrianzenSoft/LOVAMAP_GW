@@ -89,7 +89,7 @@ public class DomainsController : ControllerBase
 			Response.Headers.Append("X-Scaffold-Id", domainMetadata?.ScaffoldId.ToString());
 			Response.Headers.Append("X-Category", domainMetadata?.Category.ToString());
 			Response.Headers.Append("X-Voxel-Count", domainMetadata?.VoxelCount.ToString());
-			Response.Headers.Append("X-Voxel-Size", domainMetadata?.VoxelSize.ToString());
+			Response.Headers.Append("X-Voxel-Size", domainMetadata?.VoxelSize.ToString(System.Globalization.CultureInfo.InvariantCulture));
 			Response.Headers.Append("X-Domain-Size", domainMetadata?.DomainSize);
 			// Response.Headers.Append("X-Mesh-FilePath", domainMetadata?.MeshFilePath);
 			Response.Headers.Append("X-Original-Filename", domainMetadata?.OriginalFileName);
