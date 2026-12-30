@@ -387,7 +387,7 @@ namespace Services.Services
 			var count = volumes.Length;
 			var surfAreas = descriptorMap.TryGetValue("SA", out var saDoc) ? ExtractDoubleArrayFromDescriptor(saDoc) : null;
 			var charLengths = descriptorMap.TryGetValue("CharacteristicLength", out var clDoc) ? ExtractDoubleArrayFromDescriptor(clDoc) : null;
-			var avgDoorDiams = descriptorMap.TryGetValue("AvgInternalDiam", out var adDoc) ? ExtractDoubleArrayFromDescriptor(adDoc) : null;
+			var avgInternalDiams = descriptorMap.TryGetValue("AvgInternalDiam", out var internalDoc) ? ExtractDoubleArrayFromDescriptor(internalDoc) : null;
 			var largestDoorDiams = descriptorMap.TryGetValue("LargestDoorDiam", out var ldDoc) ? ExtractDoubleArrayFromDescriptor(ldDoc) : null;
 			var isInterior = descriptorMap.TryGetValue("IsInterior", out var iiDoc) ? ExtractIntArrayFromDescriptor(iiDoc) : null;
 
@@ -402,10 +402,11 @@ namespace Services.Services
 					["volume"] = volumes[i],
 					["surfArea"] = surfAreas != null && i < surfAreas.Length ? surfAreas[i] : 0,
 					["charLength"] = charLengths != null && i < charLengths.Length ? charLengths[i] : 0,
-					["avgDoorDiam"] = avgDoorDiams != null && i < avgDoorDiams.Length ? avgDoorDiams[i] : 0,
 					["largestDoorDiam"] = largestDoorDiams != null && i < largestDoorDiams.Length ? largestDoorDiams[i] : 0,
 					["edge"] = isInterior != null && i < isInterior.Length ? (isInterior[i] != 0 ? 0 : 1) : 1,
 				};
+				if (avgInternalDiams != null && i < avgInternalDiams.Length)
+					poreData["avgInternalDiam"] = avgInternalDiams[i];
 				metadata[i.ToString()] = poreData;
 			}
 

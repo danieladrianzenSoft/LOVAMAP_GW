@@ -93,8 +93,8 @@ const SelectedPanel: React.FC<Props> = ({
                     {typeof poreMetadata.charLength === "number" && (
                       <p><span className="font-semibold">Aspect Ratio:</span> {poreMetadata.charLength.toFixed(2)}</p>
                     )}
-                    {typeof poreMetadata.avgDoorDiam === "number" && (
-                      <p><span className="font-semibold">Avg Door Diam (µm):</span> {poreMetadata.avgDoorDiam.toFixed(2)}</p>
+                    {typeof poreMetadata.avgInternalDiam === "number" && (
+                      <p><span className="font-semibold">Avg Internal Diam (µm):</span> {poreMetadata.avgInternalDiam.toFixed(2)}</p>
                     )}
                     {typeof poreMetadata.largestDoorDiam === "number" && (
                       <p><span className="font-semibold">Largest Door Diam (µm):</span> {poreMetadata.largestDoorDiam.toFixed(2)}</p>
@@ -153,8 +153,8 @@ const SelectedPanel: React.FC<Props> = ({
           {poreMetadata.charLength !== undefined && (
             <p><span className="font-semibold">Aspect Ratio:</span> {poreMetadata.charLength.toFixed(2)}</p>
           )}
-          {poreMetadata.avgDoorDiam !== undefined && (
-            <p><span className="font-semibold">Avg Door Diam:</span> {poreMetadata.avgDoorDiam.toFixed(2)}</p>
+          {poreMetadata.avgInternalDiam !== undefined && (
+            <p><span className="font-semibold">Avg Internal Diam:</span> {poreMetadata.avgInternalDiam.toFixed(2)}</p>
           )}
           {poreMetadata.largestDoorDiam !== undefined && (
             <p><span className="font-semibold">Largest Door Diam:</span> {poreMetadata.largestDoorDiam.toFixed(2)}</p>
