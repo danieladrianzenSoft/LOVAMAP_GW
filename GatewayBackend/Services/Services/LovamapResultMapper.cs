@@ -275,6 +275,7 @@ namespace Services.Services
 		/// Builds pore domain metadata JSON from LOVAMAP results for 3D visualization.
 		/// Output: { "ids": [0,1,...], "metadata": { "0": { volume, surfArea, charLength, avgDoorDiam, largestDoorDiam, edge }, ... } }
 		/// </summary>
+		/// <remarks>Each pore also carries aspectRatio when available, otherwise null.</remarks>
 		public static JsonDocument? BuildPoreDomainMetadata(JsonDocument resultsJson)
 		{
 			var root = resultsJson.RootElement;
@@ -283,6 +284,7 @@ namespace Services.Services
 
 			var volumes = GetDoubleArray(poreEl, "Volume");
 			var surfAreas = GetDoubleArray(poreEl, "SA");
+			var aspectRatios = GetDoubleArray(poreEl, "AspectRatio");
 			var charLengths = GetDoubleArray(poreEl, "CharacteristicLength");
 			var avgDoorDiams = GetDoubleArray(poreEl, "AvgInternalDiam");
 			var largestDoorDiams = GetDoubleArray(poreEl, "LargestDoorDiam");
@@ -297,8 +299,9 @@ namespace Services.Services
 			var metadata = new Dictionary<string, object>();
 			for (int i = 0; i < count; i++)
 			{
-				var poreData = new Dictionary<string, object>
+				var poreData = new Dictionary<string, object?>
 				{
+					["aspectRatio"] = aspectRatios != null && i < aspectRatios.Length ? aspectRatios[i] : null,
 					["volume"] = volumes[i],
 					["surfArea"] = surfAreas != null && i < surfAreas.Length ? surfAreas[i] : 0,
 					["charLength"] = charLengths != null && i < charLengths.Length ? charLengths[i] : 0,

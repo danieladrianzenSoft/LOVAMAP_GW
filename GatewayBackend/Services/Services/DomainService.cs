@@ -367,7 +367,7 @@ namespace Services.Services
 		/// </summary>
 		private async Task<JsonDocument?> BuildPoreMetadataFromDescriptors(int scaffoldId)
 		{
-			var descriptorNames = new[] { "Volume", "SA", "CharacteristicLength", "AvgInternalDiam", "LargestDoorDiam", "IsInterior" };
+			var descriptorNames = new[] { "Volume", "SA", "CharacteristicLength", "AvgInternalDiam", "LargestDoorDiam", "IsInterior", "AspectRatio" };
 
 			var poreDescriptors = await _context.PoreDescriptors
 				.Include(pd => pd.DescriptorType)
@@ -386,6 +386,7 @@ namespace Services.Services
 
 			var count = volumes.Length;
 			var surfAreas = descriptorMap.TryGetValue("SA", out var saDoc) ? ExtractDoubleArrayFromDescriptor(saDoc) : null;
+			var aspectRatios = descriptorMap.TryGetValue("AspectRatio", out var ratioDoc) ? ExtractDoubleArrayFromDescriptor(ratioDoc) : null;
 			var charLengths = descriptorMap.TryGetValue("CharacteristicLength", out var clDoc) ? ExtractDoubleArrayFromDescriptor(clDoc) : null;
 			var avgDoorDiams = descriptorMap.TryGetValue("AvgInternalDiam", out var adDoc) ? ExtractDoubleArrayFromDescriptor(adDoc) : null;
 			var largestDoorDiams = descriptorMap.TryGetValue("LargestDoorDiam", out var ldDoc) ? ExtractDoubleArrayFromDescriptor(ldDoc) : null;
@@ -397,8 +398,9 @@ namespace Services.Services
 			var metadata = new Dictionary<string, object>();
 			for (int i = 0; i < count; i++)
 			{
-				var poreData = new Dictionary<string, object>
+				var poreData = new Dictionary<string, object?>
 				{
+					["aspectRatio"] = aspectRatios != null && i < aspectRatios.Length ? aspectRatios[i] : null,
 					["volume"] = volumes[i],
 					["surfArea"] = surfAreas != null && i < surfAreas.Length ? surfAreas[i] : 0,
 					["charLength"] = charLengths != null && i < charLengths.Length ? charLengths[i] : 0,
