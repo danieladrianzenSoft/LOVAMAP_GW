@@ -90,8 +90,8 @@ const SelectedPanel: React.FC<Props> = ({
                     {typeof poreMetadata.surfArea === "number" && (
                       <p><span className="font-semibold">Surface Area (μm²/1000):</span> {poreMetadata.surfArea.toFixed(2)}</p>
                     )}
-                    {typeof poreMetadata.charLength === "number" && (
-                      <p><span className="font-semibold">Aspect Ratio:</span> {poreMetadata.charLength.toFixed(2)}</p>
+                    {typeof poreMetadata.aspectRatio === "number" && (
+                      <p><span className="font-semibold">Aspect Ratio:</span> {poreMetadata.aspectRatio.toFixed(2)}</p>
                     )}
                     {typeof poreMetadata.avgDoorDiam === "number" && (
                       <p><span className="font-semibold">Avg Door Diam (µm):</span> {poreMetadata.avgDoorDiam.toFixed(2)}</p>
@@ -150,8 +150,8 @@ const SelectedPanel: React.FC<Props> = ({
           {poreMetadata.surfArea !== undefined && (
             <p><span className="font-semibold">Surface Area:</span> {poreMetadata.surfArea.toFixed(2)}</p>
           )}
-          {poreMetadata.charLength !== undefined && (
-            <p><span className="font-semibold">Aspect Ratio:</span> {poreMetadata.charLength.toFixed(2)}</p>
+          {poreMetadata.aspectRatio !== undefined && (
+            <p><span className="font-semibold">Aspect Ratio:</span> {poreMetadata.aspectRatio.toFixed(2)}</p>
           )}
           {poreMetadata.avgDoorDiam !== undefined && (
             <p><span className="font-semibold">Avg Door Diam:</span> {poreMetadata.avgDoorDiam.toFixed(2)}</p>
