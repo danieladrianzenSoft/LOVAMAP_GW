@@ -273,7 +273,7 @@ namespace Services.Services
 
 		/// <summary>
 		/// Builds pore domain metadata JSON from LOVAMAP results for 3D visualization.
-		/// Output: { "ids": [0,1,...], "metadata": { "0": { volume, surfArea, charLength, avgDoorDiam, largestDoorDiam, edge }, ... } }
+		/// Output: { "ids": [0,1,...], "metadata": { "0": { volume, surfArea, charLength, avgInternalDiam, largestDoorDiam, edge }, ... } }
 		/// </summary>
 		public static JsonDocument? BuildPoreDomainMetadata(JsonDocument resultsJson)
 		{
@@ -284,7 +284,7 @@ namespace Services.Services
 			var volumes = GetDoubleArray(poreEl, "Volume");
 			var surfAreas = GetDoubleArray(poreEl, "SA");
 			var charLengths = GetDoubleArray(poreEl, "CharacteristicLength");
-			var avgDoorDiams = GetDoubleArray(poreEl, "AvgInternalDiam");
+			var avgInternalDiams = GetDoubleArray(poreEl, "AvgInternalDiam");
 			var largestDoorDiams = GetDoubleArray(poreEl, "LargestDoorDiam");
 			var isInterior = GetBoolArray(poreEl, "IsInterior");
 
@@ -302,10 +302,11 @@ namespace Services.Services
 					["volume"] = volumes[i],
 					["surfArea"] = surfAreas != null && i < surfAreas.Length ? surfAreas[i] : 0,
 					["charLength"] = charLengths != null && i < charLengths.Length ? charLengths[i] : 0,
-					["avgDoorDiam"] = avgDoorDiams != null && i < avgDoorDiams.Length ? avgDoorDiams[i] : 0,
 					["largestDoorDiam"] = largestDoorDiams != null && i < largestDoorDiams.Length ? largestDoorDiams[i] : 0,
 					["edge"] = isInterior != null && i < isInterior.Length ? (isInterior[i] ? 0 : 1) : 1,
 				};
+				if (avgInternalDiams != null && i < avgInternalDiams.Length)
+					poreData["avgInternalDiam"] = avgInternalDiams[i];
 				metadata[i.ToString()] = poreData;
 			}
 
