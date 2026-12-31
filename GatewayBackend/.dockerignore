@@ -26,3 +26,5 @@ Thumbs.db
 .env
 # Tests are not part of the image
 Tests/
+# Command-line tools for users
+Scripts/
