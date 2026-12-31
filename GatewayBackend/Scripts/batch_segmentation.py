@@ -508,6 +508,10 @@ def _run_command(args) -> int:
                 print("Nothing was submitted.")
                 return 0
         run_batch(client, manifest, batch.images, chosen, args.max_active)
+    unfinished = [i.key for i in chosen if (manifest.last(i.key) or {}).get("status") != "Completed"]
+    if unfinished:
+        print(f"\nNOT COMPLETED: {len(unfinished)} of {len(chosen)} image(s)", *unfinished, sep="\n  ")
+        return 1
     print("\nFinished. Next: python batch_segmentation.py review", args.config)
     return 0
 

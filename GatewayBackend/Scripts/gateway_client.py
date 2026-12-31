@@ -6,14 +6,19 @@ The password and token stay in memory: they are never written to a file or print
 from __future__ import annotations
 
 import getpass
+import io
 import os
 import re
+import uuid
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import requests
+from urllib3.filepost import encode_multipart_formdata
 
 DEFAULT_URL = "https://lovamap.com"
+# Seconds without progress: while connecting or sending, and while waiting for the answer. The gateway waits up to 600 s for core, and nginx 660 s.
+UPLOAD_TIMEOUT = (30, 700)
 SAFE_NAME = re.compile(r"[\w-][\w.-]*")
 
 
@@ -31,6 +36,41 @@ class Refused(GatewayError):
     def __init__(self, message: str, code: str | None = None):
         super().__init__(message)
         self.code = code
+
+
+class _Upload:
+    """A form with one file, sent in small pieces.
+
+    Python counts the timeout for each piece it sends. Sent as one piece, as requests does with `files=`,
+    the whole upload would have to finish within that time.
+    """
+
+    def __init__(self, fields: dict, name: str, file, content_type: str):
+        marker = uuid.uuid4().hex
+        form, self.content_type = encode_multipart_formdata(
+            {**fields, name: (Path(file.name).name, marker, content_type)})
+        self._before, self._after = form.split(marker.encode())
+        self._file = file
+        self._length = len(self._before) + os.fstat(file.fileno()).st_size + len(self._after)
+        self.restart()
+
+    def restart(self) -> None:
+        self._file.seek(0)
+        self._parts = iter((io.BytesIO(self._before), self._file, io.BytesIO(self._after)))
+        self._part = next(self._parts)
+
+    def read(self, size: int = -1) -> bytes:
+        while self._part is not None:
+            if data := self._part.read(size):
+                return data
+            self._part = next(self._parts, None)
+        return b""
+
+    def __len__(self) -> int:
+        return self._length
+
+    def __iter__(self):  # requests only streams a body that can be iterated
+        return iter(lambda: self.read(65536), b"")
 
 
 class GatewayClient:
@@ -65,17 +105,17 @@ class GatewayClient:
             raise GatewayError(f"Sign-in answered HTTP {response.status_code}.")
         self._token = token
 
-    def _call(self, method: str, path: str, *, timeout=120, **kwargs) -> requests.Response:
+    def _call(self, method: str, path: str, *, timeout=120, headers=None, **kwargs) -> requests.Response:
         """Tokens last 60 minutes and cannot be renewed, so sign in again once on a 401."""
         for attempt in range(2):
-            for upload in (kwargs.get("files") or {}).values():
-                upload[1].seek(0)
+            if isinstance(kwargs.get("data"), _Upload):
+                kwargs["data"].restart()
             try:
                 response = self._session.request(
                     method, f"{self.url}/api/jobs{path}", timeout=timeout,
-                    headers={"Authorization": f"Bearer {self._token}"}, **kwargs)
+                    headers={**(headers or {}), "Authorization": f"Bearer {self._token}"}, **kwargs)
             except requests.RequestException as exc:
-                raise GatewayError(f"No answer from the gateway: {type(exc).__name__}") from None
+                raise GatewayError(f"No answer from the gateway: {type(exc).__name__}, {exc}") from None
             if response.status_code != 401 or attempt:
                 return response
             self._get_token()
@@ -115,9 +155,9 @@ class GatewayClient:
             "Resolution": settings["resolution"],
         }
         with image.open("rb") as file:
-            # The gateway waits up to 600 s for core, and nginx 660 s
-            response = self._call("POST", "/submit-biomatcha-job", data=fields,
-                                  files={"TifFile": (image.name, file, "image/tiff")}, timeout=(30, 700))
+            upload = _Upload(fields, "TifFile", file, "image/tiff")
+            response = self._call("POST", "/submit-biomatcha-job", data=upload,
+                                  headers={"Content-Type": upload.content_type}, timeout=UPLOAD_TIMEOUT)
         if response.status_code in (200, 201):
             return True
         if response.status_code == 202:

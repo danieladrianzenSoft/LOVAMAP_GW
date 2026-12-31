@@ -47,6 +47,9 @@ diameter_um = 90
     return file
 
 
+bs_run = bs.run_batch
+
+
 class FakeGateway:
     """Answers like the gateway. `on_submit` can raise, before or after the job is saved."""
 
@@ -248,15 +251,28 @@ def test_plan_submits_nothing_and_run_needs_yes(config, monkeypatch, capsys):
     assert bs.main(["run", str(config)]) == 0
     assert gateway.submissions == []
 
+    monkeypatch.setattr("builtins.input", lambda text: "yes")
+    monkeypatch.setattr(bs.time, "sleep", lambda s: None)
+    gateway.before = lambda: (_ for _ in ()).throw(gc.Refused("wrong", None))
+    assert bs.main(["run", str(config), "--limit", "1"]) == 1
+    assert "NOT COMPLETED: 1 of 1" in capsys.readouterr().out
+    gateway.before = None
+    monkeypatch.setattr(bs, "run_batch", lambda *a: bs_run(*a[:5], sleep=lambda s: None))
+    assert bs.main(["run", str(config), "--limit", "1"]) == 0
+    assert "Finished" in capsys.readouterr().out
+
 
 # ---- The HTTP client ----
 
 class Session:
     def __init__(self, *answers):
-        self.answers, self.calls = list(answers), []
+        self.answers, self.calls, self.uploads = list(answers), [], []
 
     def _next(self, method, url, kwargs):
         self.calls.append((method, url, kwargs))
+        if "data" in kwargs:
+            self.uploads.append(b"".join(kwargs["data"]))
+            assert len(self.uploads[-1]) == len(kwargs["data"])
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
@@ -290,8 +306,8 @@ def submit(tmp_path, monkeypatch, *answers):
 def test_expired_token_signs_in_again_with_the_same_id(tmp_path, monkeypatch):
     _, session, send = submit(tmp_path, monkeypatch, (401, {}), LOGIN, (201, {"statusCode": 201}))
     assert send() is True
-    ids = [c[2]["data"]["SubmissionId"] for c in session.calls if c[1].endswith("submit-biomatcha-job")]
-    assert ids == ["id-1", "id-1"]
+    assert session.uploads == [session.uploads[0]] * 2
+    assert b"id-1" in session.uploads[0] and b"image" in session.uploads[0]
 
 
 @pytest.mark.parametrize("answer, expected", [
@@ -358,3 +374,66 @@ def test_review_page_saves_marks_and_escapes(config):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---- Uploads ----
+
+@pytest.fixture
+def slow_server(tmp_path):
+    """An HTTPS server that takes about 3 s to read a 12 MB upload, without ever pausing for long."""
+    import http.server
+    import ssl
+    import subprocess
+    import time
+
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj",
+                    "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", key, "-out", cert],
+                   check=True, capture_output=True)
+    received = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            left, body = int(self.headers["Content-Length"]), b""
+            while left:
+                part = self.rfile.read(min(left, 400_000))
+                if not part:
+                    return
+                body, left = body + part, left - len(part)
+                time.sleep(0.1)
+            received.update(body=body, type=self.headers["Content-Type"])
+            self.send_response(201)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("localhost", 0), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    session = requests.Session()
+    session.verify = str(cert)
+    yield f"https://localhost:{server.server_port}", session, received
+    server.shutdown()
+    server.server_close()
+
+
+def test_connect_timeout_does_not_limit_the_whole_upload(slow_server, tmp_path, monkeypatch):
+    import email.parser
+    import email.policy
+
+    url, session, received = slow_server
+    monkeypatch.setattr(gc, "UPLOAD_TIMEOUT", (1, 30))  # far shorter than the upload
+    image = tmp_path / 'my "best" µ.tif'
+    image.write_bytes(bytes(range(256)) * 47_000)
+    assert gc.GatewayClient(url, session).submit_segmentation("id-1", image, SETTINGS) is True
+
+    message = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
+        b"Content-Type: " + received["type"].encode() + b"\r\n\r\n" + received["body"])
+    parts = {p.get_param("name", header="content-disposition"): p for p in message.iter_parts()}
+    assert parts["TifFile"].get_payload(decode=True) == image.read_bytes()
+    assert parts["SubmissionId"].get_payload(decode=True) == b"id-1"
+    assert parts["DiameterUm"].get_payload(decode=True) == b"200"
