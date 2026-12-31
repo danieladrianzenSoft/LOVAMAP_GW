@@ -15,6 +15,7 @@ Developer and architecture docs for the LOVAMAP Gateway.
 
 | Document | Description |
 |----------|-------------|
+| [Batch Jobs](BatchJobs.md) | Segmenting many images from the command line with `Scripts/batch_segmentation.py`, with a review page |
 | [Batch Mesh Replace](BatchMeshReplace.md) | Admin utility to batch-replace scaffold mesh files (.glb) and metadata |
 | [Persist Job Results](PersistJobResultsToDB.md) | Plan for persisting computed descriptors to the database on job upload |
 | [Particle Sizes](ParticleSizes.md) | Histograms of particle sizes, and a reference (monolayer job or CSV) drawn over a segmentation's |

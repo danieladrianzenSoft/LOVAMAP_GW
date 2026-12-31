@@ -1,0 +1,25 @@
+# Settings for batch_segmentation.py. Copy this file to a folder outside the repository.
+# Paths are relative to this file, or absolute. All sizes are in µm.
+
+input = "~/Documents/my-images"
+output = "results"               # manifest and previews; must stay the same to continue a batch
+
+[defaults]                       # used by every group that does not set its own value
+dx = 1.1364                      # pixel size (pixels must be square)
+dz = 2.5                         # slice spacing
+fluorescent_label = 1            # 1: particles are brighter than the background, 0: darker
+# object_name = "microgel"       # or "cell", "nucleus"
+# resolution = "normal"          # or "high"
+
+[[groups]]
+name = "small"
+files = "Small/*.tif"            # below the input folder; "**/*.tif" includes subfolders
+exclude = ["Small/*pores*"]
+diameter_um = 200
+# reference_csv = "small.csv"    # expected diameters, one per row; shown on the job page
+
+[[groups]]
+name = "very small, pore stain"
+files = "VerySmall/*.tif"
+diameter_um = 90
+fluorescent_label = 0            # the pores are stained, so the particles are dark
